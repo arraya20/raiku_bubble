@@ -1,0 +1,17 @@
+node_modules/
+
+.DS_Store
+*.log
+
+.env
+.env.*
+!.env.example
+
+coverage/
+playwright-report/
+test-results/
+
+.agents/
+.codex/
+.codegraph/
+.learnings/

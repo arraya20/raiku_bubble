@@ -1,0 +1,18 @@
+{
+  "name": "raiku-bubble",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "lint": "node --check src/game.js && node --check src/levels.js && node --check src/session.js && node --check src/feedback.js && node --check src/sound.js && node --check src/player.js && node --check src/leaderboard.js && node --check src/avatar-assets.js && node --check src/arena.js && node --check src/main.js && node --check tests/game.test.js && node --check tests/levels.test.js && node --check tests/session.test.js && node --check tests/feedback.test.js && node --check tests/player.test.js && node --check tests/leaderboard.test.js && node --check tests/avatar-assets.test.js && node --check tests/cache-busting.test.js && node --check tests/browser-smoke.mjs",
+    "test:e2e": "node tests/browser-smoke.mjs",
+    "serve": "python3 -m http.server 4187"
+  },
+  "devDependencies": {
+    "playwright": "^1.62.1"
+  }
+}

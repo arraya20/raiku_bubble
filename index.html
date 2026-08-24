@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0b0d0d">
+    <meta name="description" content="Raiku Bubble — a fast-paced community avatar bubble shooter.">
+    <title>Raiku Bubble</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css?v=avatar-art-4">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+
+    <main class="app-shell" id="app">
+      <header class="brand-bar">
+        <a class="brand" href="#" aria-label="Raiku Bubble home" data-action="home">
+          <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+          <span>RAIKU <b>BUBBLE</b></span>
+        </a>
+        <div class="operator-badge" id="operator-badge" aria-label="Active operator" aria-live="polite" hidden>
+          <i aria-hidden="true"></i><span>OPERATOR :</span><strong id="operator-name"></strong>
+        </div>
+        <div class="network-pill"><span></span> JUNGLE / 01</div>
+        <button class="icon-button sound-toggle" type="button" aria-label="Disable sound and haptic feedback" data-action="feedback">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9v6h4l5 4V5L9 9H5Zm12.5 3a4.5 4.5 0 0 0-2-3.87v7.74A4.5 4.5 0 0 0 17.5 12Z"/></svg>
+        </button>
+      </header>
+
+      <section class="screen screen-home is-active" data-screen="home">
+        <div class="hero-copy">
+          <div class="eyebrow"><span>01</span> MEMBER SIGNAL DETECTED</div>
+          <h1>Match the faces.<br><em>Clear the field.</em></h1>
+          <p>A precision bubble run through 10 evolving sectors. Lock onto matching Raiku members before the signal collapses.</p>
+          <div class="hero-actions">
+            <form class="hero-run-form" id="identity-form" novalidate>
+              <label class="hero-username" for="operator-username">
+                <span>OPERATOR USERNAME</span>
+                <span class="username-input-wrap">
+                  <input id="operator-username" name="username" type="text" minlength="3" maxlength="16" pattern="[A-Za-z0-9_]{3,16}" autocomplete="username" spellcheck="false" aria-describedby="username-error">
+                  <button type="button" data-action="randomize" aria-label="Randomize username">↻</button>
+                </span>
+                <small class="field-error" id="username-error" role="alert"></small>
+              </label>
+              <button class="primary-button" type="submit"><span>ENTER THE DECK</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+            </form>
+            <button class="text-button" type="button" data-action="leaderboard">VIEW RANKINGS <span>↗</span></button>
+          </div>
+          <div class="run-meta">
+            <div><small>CURRENT SECTOR</small><strong>01 <span>/ 10</span></strong></div>
+            <div><small>RUN STATUS</small><strong class="status-ready"><i></i> READY</strong></div>
+            <div><small>BEST SCORE</small><strong>48,250</strong></div>
+          </div>
+        </div>
+
+        <div class="hero-visual" aria-hidden="true">
+          <div class="orbit orbit-outer"></div>
+          <div class="orbit orbit-inner"></div>
+          <div class="hero-bubble bubble-nova"><span>NV</span></div>
+          <div class="hero-bubble bubble-kai"><span>KI</span></div>
+          <div class="hero-bubble bubble-mira"><span>MR</span></div>
+          <div class="target-reticle"><i></i><i></i><i></i><i></i></div>
+          <div class="scan-label">TARGET<br>LOCKED</div>
+        </div>
+
+        <aside class="ranking-card deck-panel">
+          <div class="panel-heading"><span>TOP OPERATORS</span><small>DAILY</small></div>
+          <ol class="ranking-list" id="home-ranking"></ol>
+          <button class="panel-link" type="button" data-action="leaderboard">OPEN FULL RANKINGS <span>→</span></button>
+        </aside>
+      </section>
+
+      <section class="screen screen-briefing" data-screen="briefing" aria-labelledby="briefing-title">
+        <div class="briefing-card deck-panel">
+          <div class="sector-number">01</div>
+          <div class="eyebrow"><span>BRIEF</span> SECTOR INITIALIZED</div>
+          <h2 id="briefing-title">Signal Calibration</h2>
+          <p>Clear matching member clusters and stabilize the community signal.</p>
+          <div class="briefing-grid">
+            <div><small>TIME LIMIT</small><strong id="briefing-time">01:30</strong></div>
+            <div><small>TARGET</small><strong id="briefing-target">CLEAR ALL</strong></div>
+            <div><small>AVATARS</small><strong id="briefing-avatars">03 TYPES</strong></div>
+            <div><small>HAZARD</small><strong id="briefing-hazard">NONE</strong></div>
+          </div>
+          <div class="briefing-lives"><span>LIVES AVAILABLE</span><div data-lives></div></div>
+          <button class="primary-button wide" type="button" data-action="start"><span>START SECTOR</span><b>01</b></button>
+          <button class="text-button centered" type="button" data-action="home">RETURN TO COMMAND</button>
+        </div>
+      </section>
+
+      <section class="screen screen-game" data-screen="game" aria-label="Bubble game arena">
+        <aside class="mission-panel deck-panel">
+          <div class="panel-heading"><span>ACTIVE MISSION</span><small id="mission-level">LV.01</small></div>
+          <h3 id="mission-name">Signal Calibration</h3>
+          <p>Clear matching member clusters.</p>
+          <div class="objective-progress">
+            <div><span>BUBBLES REMAINING</span><strong><b id="cleared-count">0</b></strong></div>
+            <div class="progress-track"><i id="objective-bar"></i></div>
+          </div>
+          <div class="control-hint">
+            <span class="mouse-icon">↗</span>
+            <p><strong>HOLD + AIM</strong><br>Release to launch</p>
+          </div>
+        </aside>
+
+        <div class="game-column">
+          <div class="game-hud">
+            <div class="level-indicator"><small>SECTOR</small><strong id="level-number">01</strong><span>/10</span></div>
+            <div class="timer-block">
+              <div><span>TIME REMAINING</span><strong id="timer">01:30</strong></div>
+              <div class="timer-track"><i id="timer-bar"></i></div>
+            </div>
+            <div class="lives-block"><small>SIGNAL</small><div data-lives></div></div>
+          </div>
+          <div class="canvas-frame">
+            <canvas id="game-canvas" width="720" height="960" role="img" aria-label="Raiku Bubble play field"></canvas>
+            <div class="pause-overlay" id="pause-overlay" hidden>
+              <span>TRANSMISSION PAUSED</span><small>Return to resume</small>
+            </div>
+            <div class="danger-label"><span></span>DANGER LINE<span></span></div>
+          </div>
+        </div>
+
+        <aside class="score-panel deck-panel">
+          <div class="score-readout"><small>RUN SCORE</small><strong id="score">000000</strong></div>
+          <div class="combo-readout"><small>CHAIN</small><strong id="combo">× 1</strong></div>
+          <div class="next-card"><small>NEXT SIGNAL</small><div class="next-bubble" id="next-bubble"><span id="next-bubble-initials">KI</span><img id="next-avatar-image" alt="" hidden></div><span id="next-name">KAI</span></div>
+          <div class="mini-ranking"><small>LIVE POSITION</small><strong>#<span id="live-rank">24</span></strong><i>↑ 3</i></div>
+          <button class="icon-button pause-button" type="button" aria-label="Pause game" data-action="pause">Ⅱ</button>
+        </aside>
+      </section>
+
+      <section class="screen screen-result" data-screen="result">
+        <div class="result-card deck-panel">
+          <div class="result-glyph">✓</div>
+          <div class="eyebrow"><span>CLEAR</span> SIGNAL STABILIZED</div>
+          <h2>Sector <span id="result-level">01</span> Complete</h2>
+          <p>Your matching sequence has been added to the run.</p>
+          <div class="result-score"><small>SECTOR SCORE</small><strong id="result-score">12,480</strong></div>
+          <div class="result-stats">
+            <div><span>BUBBLES CLEARED</span><strong id="result-cleared">18</strong></div>
+            <div><span>TIME BONUS</span><strong id="result-time">+2,250</strong></div>
+            <div><span>BEST CHAIN</span><strong id="result-combo">×4</strong></div>
+          </div>
+          <button class="primary-button wide" type="button" data-action="continue"><span>CONTINUE TO SECTOR</span><b id="next-level-label">02</b></button>
+        </div>
+      </section>
+
+      <section class="screen screen-gameover" data-screen="gameover">
+        <div class="result-card deck-panel danger-card">
+          <div class="result-glyph danger">×</div>
+          <div class="eyebrow"><span>LOST</span> SIGNAL COLLAPSED</div>
+          <h2>Run Terminated</h2>
+          <p>The danger line was breached. Recalibrate and return stronger.</p>
+          <div class="result-score"><small>FINAL RUN SCORE</small><strong id="final-score">24,860</strong></div>
+          <div class="result-stats">
+            <div><span>RANK</span><strong id="final-rank">#24</strong></div>
+            <div><span>TOP SECTOR</span><strong id="top-sector">06</strong></div>
+            <div><span>BEST CHAIN</span><strong id="final-combo">×7</strong></div>
+          </div>
+          <button class="primary-button wide" type="button" data-action="retry"><span>RESTART RUN</span><b>↻</b></button>
+          <button class="text-button centered" type="button" data-action="home">RETURN TO COMMAND</button>
+        </div>
+      </section>
+
+      <section class="screen screen-leaderboard" data-screen="leaderboard">
+        <div class="leaderboard-card deck-panel">
+          <div class="leaderboard-header">
+            <div><div class="eyebrow"><span>RANK</span> COMMUNITY SIGNAL</div><h2>Top Operators</h2></div>
+            <button class="icon-button" type="button" aria-label="Close leaderboard" data-action="home">×</button>
+          </div>
+          <div class="tabs"><button class="is-active" type="button">DAILY</button><button type="button">ALL TIME</button></div>
+          <ol class="full-ranking" id="full-ranking"></ol>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer-bar"><span>RAIKU SYSTEMS / BUBBLE PROTOCOL</span><span>BUILD 0.1.0</span></footer>
+    <script type="module" src="src/main.js?v=avatar-art-4"></script>
+  </body>
+</html>
