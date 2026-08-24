@@ -13,15 +13,15 @@ import {
   selectLandingCell,
   traceProjectileStep,
   wouldCreateMatch,
-} from "./game.js?v=avatar-art-4";
-import { AVATAR_PROFILES } from "./levels.js?v=avatar-art-4";
-import { createFeedback } from "./feedback.js?v=avatar-art-4";
+} from "./game.js?v=leaderboard-live-1";
+import { AVATAR_PROFILES } from "./levels.js?v=leaderboard-live-1";
+import { createFeedback } from "./feedback.js?v=leaderboard-live-1";
 import {
   calculateBubbleShine,
   calculateSquareCoverCrop,
   createAvatarImageRegistry,
   isAvatarImageReady,
-} from "./avatar-assets.js?v=avatar-art-4";
+} from "./avatar-assets.js?v=leaderboard-live-1";
 
 const WIDTH = 720;
 const HEIGHT = 960;

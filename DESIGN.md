@@ -19,22 +19,22 @@
 - Home, level briefing, gameplay, level complete, game over, and leaderboard screens
 - Pointer-based aiming for both touch and mouse
 - Ten-level progression flow
-- Score, combo, timer, lives, level objectives, and simulated leaderboard data
+- Score, combo, timer, lives, level objectives, and live leaderboard data with a local fallback
 - Required operator username with local-device recall and valid random-name generation
-- Replaceable placeholder avatars with text fallbacks
+- Local member artwork with readable text fallbacks
+- Cloudflare Pages Functions API and D1 migration for daily and all-time rankings
 - Representative matching, collision, wall-bounce, falling-bubble, and blocker behavior
 
 ### Not Included
 
 - Authentication, wallet connection, or Raiku app integration
-- Live deployment and server-backed leaderboard infrastructure (prepared by a client-side contract)
 - On-chain or economic rewards
 - Multiplayer gameplay
-- Final member avatars, final brand assets, or production audio
+- Final production audio
 
 ## Assumptions and Non-Functional Requirements
 
-- The prototype runs entirely in the browser and collects no personal data.
+- Gameplay runs entirely in the browser; the leaderboard stores only the chosen username and run statistics.
 - Gameplay should target approximately 60 FPS on modern mobile devices.
 - Game coordinates remain consistent across screen sizes; only presentation layout changes.
 - Tap targets should be at least 44 pixels where practical.
@@ -42,7 +42,7 @@
 - Losing browser focus pauses gameplay so the timer cannot unfairly expire.
 - A missing avatar image falls back to a readable member initial.
 - Level rules and avatar assets are data-driven so they can be updated without rewriting the engine.
-- Production availability, traffic scale, and backend reliability are deferred until integration is scoped.
+- The initial leaderboard target is approximately 10,000 submitted runs per day and remains playable during backend outages.
 
 ## Visual Design: Raiku Command Deck
 
@@ -82,7 +82,7 @@ After a valid username exists, an Operator Badge remains centered in the global 
 4. **Gameplay:** arena, launcher, aiming guide, HUD, target progress, and next avatar.
 5. **Level complete:** score breakdown, time bonus, accuracy, and Continue action.
 6. **Game over:** final score, rank, highest level, Retry action, and Home action.
-7. **Leaderboard:** daily and all-time simulated community rankings.
+7. **Leaderboard:** daily and all-time community rankings loaded from D1 with sample data as an outage fallback.
 
 ## Gameplay Rules
 
@@ -171,14 +171,14 @@ On desktop systems without a vibration motor, match feedback uses a short Web Au
 - Dense late-game boards may obscure faces. Avatar count and bubble size must be tuned after real assets arrive.
 - Canvas interaction can be less accessible than DOM controls. Gameplay instructions and all surrounding navigation remain semantic HTML.
 - Small differences in screen aspect ratio can affect perceived difficulty. The logical arena keeps a fixed ratio and scales as a unit.
-- A production leaderboard will require anti-cheat and server-side score validation; the mockup intentionally uses local simulated data.
-- A future live leaderboard submits each completed or game-over run with username, score, highest stage, best combo, outcome, and submission time. Failed network requests must not block the result screen.
+- The production leaderboard still requires stronger anti-cheat or server-authoritative gameplay before it can safely drive rewards.
+- The live leaderboard submits each completed or game-over run with a unique run ID, username, score, highest stage, best combo, outcome, and submission time. Failed network requests do not block the result screen.
 
 ## Live Leaderboard Contract
 
-The local prototype owns an adapter with `local` and `remote` modes. In local mode, it renders simulated rankings and never sends data outside the browser. In remote mode, it submits an ended run to `POST /api/leaderboard/runs` and fetches capped daily or all-time ranking lists. A result contains `username`, `score`, `highestStage`, `bestCombo`, `outcome`, and `completedAt`.
+The frontend uses remote mode by default. It submits an ended run to `POST /api/leaderboard/runs` and fetches capped daily or all-time ranking lists from `GET /api/leaderboard`. A run contains `runId`, `username`, `score`, `highestStage`, `bestCombo`, `outcome`, and `completedAt`.
 
-Cloudflare Pages deploys the static frontend from GitHub. A Pages Function or Worker validates the payload, rate-limits writes, and persists valid runs in Cloudflare D1. The minimal `runs` table contains `id`, `username`, `score`, `highest_stage`, `best_combo`, `outcome`, and `created_at`. The API must reject invalid usernames and implausible numeric values. Client scores are advisory until gameplay can be verified server-side; this prevents the UI contract from being mistaken for complete anti-cheat protection.
+Cloudflare Pages deploys the static frontend and Pages Functions from GitHub. The Function validates payload size and fields, then persists valid runs through prepared statements in Cloudflare D1. The `leaderboard_runs` table stores the unique run ID, username and normalized key, score, highest stage, best combo, outcome, and server timestamp. Client scores remain advisory until gameplay can be verified server-side; this prevents the UI contract from being mistaken for complete anti-cheat protection.
 
 ## Decision Log
 

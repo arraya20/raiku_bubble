@@ -272,6 +272,7 @@ h1 em { color: var(--lime); font-style: normal; -webkit-text-stroke: 0; text-sha
 .tabs button { padding: 12px 22px; border: 0; border-bottom: 1px solid transparent; background: transparent; color: #626b89; font: 9px var(--mono); letter-spacing: .12em; }
 .tabs button.is-active { color: var(--cyan); border-color: var(--cyan); }
 .full-ranking li { grid-template-columns: 38px 40px 1fr auto; min-height: 62px; }
+.full-ranking .ranking-empty { display: grid; grid-template-columns: 1fr; place-items: center; color: var(--muted); font: 9px var(--mono); letter-spacing: .14em; }
 .full-ranking .rank-avatar { width: 34px; height: 34px; }
 .full-ranking .rank-name { font-size: 11px; }
 .footer-bar { height: 60px; width: min(1440px, calc(100% - 64px)); margin: 0 auto; position: relative; z-index: 1; display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); color: #414964; font: 7px var(--mono); letter-spacing: .13em; }

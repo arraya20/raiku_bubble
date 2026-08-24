@@ -1,11 +1,11 @@
-import { BubbleArena } from "./arena.js?v=avatar-art-4";
-import { AVATAR_PROFILES, LEVELS } from "./levels.js?v=avatar-art-4";
-import { completeLevel, createRun, loseLife } from "./session.js?v=avatar-art-4";
-import { getSoundProfile, triggerHaptic } from "./feedback.js?v=avatar-art-4";
-import { getComboTimeBonus } from "./game.js?v=avatar-art-4";
-import { createLeaderboardService, createRunRecord } from "./leaderboard.js?v=avatar-art-4";
-import { createRandomUsername, loadStoredUsername, saveUsername, validateUsername } from "./player.js?v=avatar-art-4";
-import { FeedbackSound } from "./sound.js?v=avatar-art-4";
+import { BubbleArena } from "./arena.js?v=leaderboard-live-1";
+import { AVATAR_PROFILES, LEVELS } from "./levels.js?v=leaderboard-live-1";
+import { completeLevel, createRun, loseLife } from "./session.js?v=leaderboard-live-1";
+import { getSoundProfile, triggerHaptic } from "./feedback.js?v=leaderboard-live-1";
+import { getComboTimeBonus } from "./game.js?v=leaderboard-live-1";
+import { createLeaderboardService, createRunRecord } from "./leaderboard.js?v=leaderboard-live-1";
+import { createRandomUsername, loadStoredUsername, saveUsername, validateUsername } from "./player.js?v=leaderboard-live-1";
+import { FeedbackSound } from "./sound.js?v=leaderboard-live-1";
 
 const LEVEL_NAMES = [
   "Signal Calibration", "Wideband Drift", "Fourth Frequency", "Static Interference", "Falling Horizon",
@@ -22,6 +22,7 @@ const RANKINGS = [
   ["07", "ZE", "Zero", "Sector 07", "57,920", "#ff2f92"],
   ["08", "MI", "Miko", "Sector 07", "54,080", "#e5ad2a"],
 ];
+const RANKING_COLORS = ["#b4ff19", "#ff2f92", "#e5ad2a", "#8e7dff", "#69e9ff"];
 
 const $ = (selector) => document.querySelector(selector);
 const $$ = (selector) => [...document.querySelectorAll(selector)];
@@ -40,24 +41,66 @@ let timerId = null;
 let feedbackEnabled = true;
 let username = loadStoredUsername();
 let usernameTouched = false;
+let leaderboardRequestId = 0;
 const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 const feedbackSound = new FeedbackSound();
 const leaderboard = createLeaderboardService();
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>'"]/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&#39;", '"': "&quot;",
+  })[character]);
+}
+
 function rankingMarkup(rows) {
   return rows.map(([rank, initials, name, sector, score, color]) => `
     <li>
-      <span class="rank-number">${rank}</span>
-      <span class="rank-avatar" style="--avatar-color:${color}">${initials}</span>
-      <span class="rank-name">${name}<small>${sector}</small></span>
-      <span class="rank-score">${score}</span>
+      <span class="rank-number">${escapeHtml(rank)}</span>
+      <span class="rank-avatar" style="--avatar-color:${escapeHtml(color)}">${escapeHtml(initials)}</span>
+      <span class="rank-name">${escapeHtml(name)}<small>${escapeHtml(sector)}</small></span>
+      <span class="rank-score">${escapeHtml(score)}</span>
     </li>
   `).join("");
+}
+
+function rankingRows(entries) {
+  return entries.map((entry, index) => [
+    String(entry.rank).padStart(2, "0"),
+    entry.username.slice(0, 2).toUpperCase(),
+    entry.username,
+    `Sector ${String(entry.highestStage).padStart(2, "0")}`,
+    formatScore(entry.score),
+    RANKING_COLORS[index % RANKING_COLORS.length],
+  ]);
 }
 
 function renderRankings() {
   $("#home-ranking").innerHTML = rankingMarkup(RANKINGS.slice(0, 5));
   $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
+}
+
+async function loadLeaderboard(period = "daily") {
+  const requestId = ++leaderboardRequestId;
+  $$(".tabs [data-period]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.period === period));
+  $("#full-ranking").setAttribute("aria-busy", "true");
+  try {
+    const entries = await leaderboard.list({ period, limit: 8 });
+    if (requestId !== leaderboardRequestId) return;
+    const rows = rankingRows(entries);
+    $("#full-ranking").innerHTML = rows.length
+      ? rankingMarkup(rows)
+      : '<li class="ranking-empty">NO RUN SIGNALS YET</li>';
+    if (period === "daily" && rows.length) $("#home-ranking").innerHTML = rankingMarkup(rows.slice(0, 5));
+  } catch {
+    if (requestId === leaderboardRequestId) $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
+  } finally {
+    if (requestId === leaderboardRequestId) $("#full-ranking").removeAttribute("aria-busy");
+  }
+}
+
+function openLeaderboard(period = "daily") {
+  showScreen("leaderboard");
+  loadLeaderboard(period);
 }
 
 function showScreen(name) {
@@ -310,7 +353,7 @@ function beginRun() {
   renderBriefing();
 }
 
-function handleAction(action) {
+function handleAction(action, control) {
   if (action === "home") {
     clearTimer();
     paused = true;
@@ -326,11 +369,13 @@ function handleAction(action) {
     usernameTouched = true;
     updateUsernameForm();
   } else if (action === "leaderboard") {
-    showScreen("leaderboard");
+    openLeaderboard("daily");
+  } else if (action === "leaderboard-period") {
+    loadLeaderboard(control.dataset.period);
   } else if (action === "start") {
     startLevel();
   } else if (action === "continue") {
-    if (run.status === "victory") showScreen("leaderboard");
+    if (run.status === "victory") openLeaderboard("daily");
     else renderBriefing();
   } else if (action === "pause") {
     pauseGame();
@@ -344,7 +389,7 @@ document.addEventListener("click", (event) => {
   const control = event.target.closest("[data-action]");
   if (!control) return;
   event.preventDefault();
-  handleAction(control.dataset.action);
+  handleAction(control.dataset.action, control);
 });
 
 document.addEventListener("pointerdown", () => feedbackSound.enable(), { once: true });

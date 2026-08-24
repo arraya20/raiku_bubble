@@ -7,8 +7,9 @@
     "node": ">=20"
   },
   "scripts": {
+    "build": "node scripts/build-pages.mjs",
     "test": "node --test",
-    "lint": "node --check src/game.js && node --check src/levels.js && node --check src/session.js && node --check src/feedback.js && node --check src/sound.js && node --check src/player.js && node --check src/leaderboard.js && node --check src/avatar-assets.js && node --check src/arena.js && node --check src/main.js && node --check tests/game.test.js && node --check tests/levels.test.js && node --check tests/session.test.js && node --check tests/feedback.test.js && node --check tests/player.test.js && node --check tests/leaderboard.test.js && node --check tests/avatar-assets.test.js && node --check tests/cache-busting.test.js && node --check tests/browser-smoke.mjs",
+    "lint": "node --check scripts/build-pages.mjs && node --check src/game.js && node --check src/levels.js && node --check src/session.js && node --check src/feedback.js && node --check src/sound.js && node --check src/player.js && node --check src/leaderboard.js && node --check src/avatar-assets.js && node --check src/arena.js && node --check src/main.js && node --check server/leaderboard-api.js && node --check functions/api/leaderboard.js && node --check functions/api/leaderboard/runs.js && node --check tests/game.test.js && node --check tests/levels.test.js && node --check tests/session.test.js && node --check tests/feedback.test.js && node --check tests/player.test.js && node --check tests/leaderboard.test.js && node --check tests/leaderboard-api.test.js && node --check tests/cloudflare-config.test.js && node --check tests/avatar-assets.test.js && node --check tests/cache-busting.test.js && node --check tests/browser-smoke.mjs",
     "test:e2e": "node tests/browser-smoke.mjs",
     "serve": "python3 -m http.server 4187"
   },

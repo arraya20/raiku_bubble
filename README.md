@@ -11,7 +11,7 @@ Raiku Bubble is a responsive, Jungle Deck-themed bubble shooter built with Canva
 - Username validation and random username generation
 - Sound feedback, browser vibration support, and reduced-motion handling
 - Responsive desktop and mobile layouts
-- Local leaderboard presentation plus a remote submission adapter contract
+- Global daily and all-time leaderboard through Cloudflare Pages Functions and D1
 
 ## Run locally
 
@@ -41,21 +41,36 @@ npx playwright install chromium
 
 An explicit browser path can be supplied through `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`. Review screenshots are written outside the repository to `/tmp/raiku-bubble-screens`.
 
-## Deployment
+## Cloudflare Pages deployment
 
-The game is a static site and does not require a build step.
+The game follows the same Git-connected static deployment model as Packu. It does not require a Wrangler configuration for production.
 
-- GitHub Pages: publish the repository root from the selected branch.
-- Cloudflare Pages: leave the build command empty and set the output directory to the repository root.
+1. Push the repository to GitHub and connect it to a Cloudflare Pages project.
+2. Select no framework preset, use `npm run build` as the build command, and set the output directory to `dist`.
+3. Create a D1 database, for example `raiku-bubble-leaderboard`.
+4. Open the D1 Console and execute `migrations/0001_create_leaderboard_runs.sql`.
+5. In the Pages project, open **Settings → Bindings → Add → D1 database**.
+6. Set the variable name to `DB`, select the database, and repeat the binding for Preview if preview deployments should use D1.
+7. Redeploy the Pages project so the binding becomes available.
+
+The build script copies only browser assets into `dist`, preventing tests, migrations, and development dependencies from being published as static files. The `functions` directory remains at the repository root and is deployed automatically through Pages Git integration. `_routes.json` restricts Function invocations to `/api/*`, leaving static game assets on the normal Pages path.
+
+Static responses receive the release security policy from `_headers`. Pages Functions do not inherit that file, so API responses attach their JSON security headers directly.
+
+For production abuse protection, add a Cloudflare rate limiting rule for `POST /api/leaderboard/runs`. The exact threshold should match expected community traffic; shared networks make very strict IP limits unsuitable.
 
 All browser imports and avatar assets use a shared cache-busting release token. Update the token consistently when publishing changes; `tests/cache-busting.test.js` guards against mismatches.
 
 ## Leaderboard status
 
-The current release uses simulated rankings and a local no-network submission mode. `src/leaderboard.js` defines the future `POST /api/leaderboard/runs` contract, but a global persistent leaderboard still requires a server endpoint such as a Cloudflare Worker backed by D1. Failed remote submissions are designed not to block the result screen.
+The frontend submits every victory or game-over run to `POST /api/leaderboard/runs` and loads daily or all-time rankings from `GET /api/leaderboard`. Pages Functions validate the request and use prepared D1 statements. Failed submissions never block result screens, and failed ranking requests fall back to bundled sample data.
+
+The first release has no player authentication. Numeric validation, request-size limits, idempotent run IDs, and Cloudflare rate limiting reduce abuse, but scores are not server-authoritative. Do not use this leaderboard to distribute rewards without a stronger verification design.
+
+The local Python static server does not execute Pages Functions. Backend behavior is covered by Node tests with a D1-compatible fake. Full local Cloudflare runtime testing is optional and can be run with the Wrangler CLI without adding a Wrangler configuration file.
 
 ## Artwork and license
 
 Avatar artwork and Raiku branding are bundled local assets under `assets/avatars`. They are proprietary project assets and are not offered for reuse. See `LICENSE` before redistributing either the source or artwork.
 
-See `DESIGN.md` for the gameplay specification, progression, architecture, assumptions, and decision log.
+See `DESIGN.md` for the gameplay specification and `docs/cloudflare-leaderboard.md` for the API architecture, security assumptions, and decision log.
