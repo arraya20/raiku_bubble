@@ -69,8 +69,10 @@ The first release has no player authentication. Numeric validation, request-size
 
 The local Python static server does not execute Pages Functions. Backend behavior is covered by Node tests with a D1-compatible fake. Full local Cloudflare runtime testing is optional and can be run with the Wrangler CLI without adding a Wrangler configuration file.
 
-## Artwork and license
+## Community project and intellectual property
 
-Avatar artwork and Raiku branding are bundled local assets under `assets/avatars`. They are proprietary project assets and are not offered for reuse. See `LICENSE` before redistributing either the source or artwork.
+Raiku Bubble is an unofficial community-made project. It is not affiliated with, endorsed by, or sponsored by Raiku.
+
+The repository's `LICENSE` applies only to original source code authored by Arraya (`arraya20`). Raiku names, logos, branding, avatar artwork, and related materials remain the property of their respective owners; this repository grants no permission to reuse them. See `LICENSE` before using any repository material.
 
 See `DESIGN.md` for the gameplay specification and `docs/cloudflare-leaderboard.md` for the API architecture, security assumptions, and decision log.

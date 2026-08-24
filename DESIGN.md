@@ -2,7 +2,7 @@
 
 ## Understanding Summary
 
-- Raiku Bubble is a responsive browser mini-game for the Raiku community.
+- Raiku Bubble is a responsive browser mini-game concept for the Raiku community. It is an unofficial community-made project and is not affiliated with, endorsed by, or sponsored by Raiku.
 - Its visual direction is premium, futuristic, minimal, and based on the "Raiku Command Deck" concept.
 - Players launch bubbles from the bottom of the arena and clear groups of at least three identical member avatars.
 - A run contains ten sequential levels with progressively tighter timers and more complex layouts.
