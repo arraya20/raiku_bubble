@@ -409,6 +409,21 @@ async function verifyKeyboardNavigation() {
   await context.close();
 }
 
+async function verifyButtonRipple() {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.goto(baseURL);
+  const randomizeButton = page.getByRole("button", { name: "Randomize username" });
+  await randomizeButton.hover();
+  await page.waitForFunction(() => Number.parseFloat(getComputedStyle(
+    document.querySelector("button[data-action='randomize']"),
+    "::before",
+  ).opacity) > 0.9);
+  console.log("buttons: hover ripple rendered");
+  await context.close();
+}
+
 try {
   await verifyDesktop();
   await verifyMobile();
@@ -416,6 +431,7 @@ try {
   await verifyGameOverAndLiveSubmit();
   await verifyVictoryFlow();
   await verifyKeyboardNavigation();
+  await verifyButtonRipple();
   console.log(`Browser smoke checks passed. Screenshots: ${screenshotDir}`);
 } finally {
   await browser.close();

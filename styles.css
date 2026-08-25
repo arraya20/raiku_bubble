@@ -47,10 +47,17 @@ body::before, body::after {
 body::after { width: 430px; height: 210px; right: -95px; bottom: 8%; border: 1px solid rgba(180,255,25,.12); border-radius: 85% 20% 85% 20%; transform: rotate(-23deg); background: none; opacity: .42; }
 
 button, a { color: inherit; font: inherit; }
-button { cursor: pointer; }
+button { position: relative; isolation: isolate; overflow: hidden; cursor: pointer; }
+button::before { content: ""; position: absolute; z-index: 0; top: 50%; left: 50%; width: 170%; aspect-ratio: 1; border-radius: 50%; pointer-events: none; opacity: 0; transform: translate(-50%, -50%) scale(0); background: radial-gradient(circle, rgba(180,255,25,.32) 0, rgba(180,255,25,.12) 38%, transparent 70%); transition: transform .48s cubic-bezier(.2,.8,.2,1), opacity .2s ease; }
+button:hover:not(:disabled)::before, button:focus-visible:not(:disabled)::before { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+button > * { position: relative; z-index: 1; }
 
 :focus-visible { outline: 3px solid var(--lime); outline-offset: 3px; }
 .sr-only { position: fixed; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  button::before { display: none; }
+}
 
 .ambient {
   position: fixed;
