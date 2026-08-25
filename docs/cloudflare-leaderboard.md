@@ -8,6 +8,7 @@
 - A D1 database stores every completed or game-over run for daily and all-time rankings.
 - Result screens must never wait for or fail because of a leaderboard network request.
 - The first release has no account authentication and does not use leaderboard scores for rewards.
+- Verified scoring uses the design in `server-authoritative-leaderboard.md`; account operations use `cloudflare-operations.md`.
 
 ## Architecture
 
@@ -19,6 +20,10 @@ Cloudflare Pages ---- static game assets
        |
        +---- /api/leaderboard -------- GET ranking
        |
+       +---- /api/leaderboard/best --- GET verified personal best
+       |
+       +---- /api/leaderboard/runs/start --- POST signed seed challenge
+       |
        +---- /api/leaderboard/runs --- POST ended run
                          |
                          v
@@ -29,9 +34,13 @@ The production deployment does not require a Wrangler configuration. `npm run bu
 
 ## API Contract
 
+### `POST /api/leaderboard/runs/start`
+
+Issues a signed `runId`, deterministic seed, engine version, issue time, and expiry. The signing secret is an encrypted Pages binding.
+
 ### `POST /api/leaderboard/runs`
 
-Accepts `runId`, `username`, `score`, `highestStage`, `bestCombo`, `outcome`, and `completedAt`. The server validates every field, ignores client time for ranking order, and stores its own timestamp. A duplicate `runId` returns a successful idempotent response rather than creating a second row.
+Accepts only `username`, the signed token, and bounded shot/timeout actions. Shot angles are quantized and time advances by a canonical engine cost rather than a client value. The Function replays the transcript and stores its own score, stage, combo, outcome, and timestamp. A duplicate token and identical transcript returns a successful idempotent response; conflicting reuse returns `409`.
 
 ### `GET /api/leaderboard`
 
@@ -43,13 +52,13 @@ Successful responses use `{ "data": ... }`. Errors use `{ "error": { "code": "..
 
 - Request bodies are capped before JSON parsing.
 - Usernames use the same `3–16` letter, number, and underscore allowlist as the game.
-- Scores and gameplay fields are bounded integer values.
+- Client score and elapsed-time fields are rejected; the shared engine recomputes the complete result.
 - D1 access exclusively uses prepared statements and bound parameters.
 - Database errors are logged without including request bodies and return generic public errors.
 - The frontend falls back to the bundled sample ranking if fetching fails.
 - `runId` makes submission retries idempotent.
-- Cloudflare rate limiting should protect the POST route in production.
-- Without authentication or server-authoritative gameplay, score validation limits abuse but cannot prove a run is genuine.
+- Cloudflare rate limiting must protect both POST routes in production as documented in `cloudflare-operations.md`.
+- Scoring is server-authoritative, but username ownership is not authenticated; identity-bound rewards remain out of scope.
 
 ## Non-functional Assumptions
 
@@ -61,8 +70,8 @@ Successful responses use `{ "data": ... }`. Errors use `{ "error": { "code": "..
 
 ## Testing Strategy
 
-- Unit tests validate request contracts, numeric bounds, periods, and limits.
-- Handler tests use a D1-compatible fake to prove prepared/bound query behavior, idempotency, ranking order, and generic failures.
+- Unit tests validate deterministic seeds, canonical time, replay, request contracts, periods, and limits.
+- Handler tests use a D1-compatible fake to prove token verification, server-computed persistence, prepared/bound query behavior, idempotency, verified ranking order, and generic failures.
 - Frontend tests cover remote submissions, remote ranking parsing, and local fallback behavior.
 - Browser smoke tests continue to prove the static gameplay path independently of the API.
 
@@ -73,7 +82,7 @@ Successful responses use `{ "data": ... }`. Errors use `{ "error": { "code": "..
 | Pages Functions with dashboard D1 binding | Standalone Worker; client-only ranking | Preserves Packu-style Git deployment, keeps API same-origin, and avoids production Wrangler/CORS configuration. |
 | One append-only runs table | Aggregate-only table | Keeps an auditable run history and supports daily/all-time queries. |
 | Server timestamp for ranking | Trust client completion time | Prevents clients from manipulating ranking periods and tie ordering. |
-| Idempotent client `runId` | Insert every retry | Avoids duplicate scores after transient network failures. |
+| Signed server `runId` and seed | Client-created run identity | Binds every accepted transcript to a server-issued challenge. |
 | Local ranking fallback | Block leaderboard screen | Keeps the game usable during backend outages. |
 
 ## Official References

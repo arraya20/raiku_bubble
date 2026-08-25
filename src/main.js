@@ -1,11 +1,15 @@
-import { BubbleArena } from "./arena.js?v=leaderboard-live-1";
-import { AVATAR_PROFILES, LEVELS } from "./levels.js?v=leaderboard-live-1";
-import { completeLevel, createRun, loseLife } from "./session.js?v=leaderboard-live-1";
-import { getSoundProfile, triggerHaptic } from "./feedback.js?v=leaderboard-live-1";
-import { getComboTimeBonus } from "./game.js?v=leaderboard-live-1";
-import { createLeaderboardService, createRunRecord } from "./leaderboard.js?v=leaderboard-live-1";
-import { createRandomUsername, loadStoredUsername, saveUsername, validateUsername } from "./player.js?v=leaderboard-live-1";
-import { FeedbackSound } from "./sound.js?v=leaderboard-live-1";
+import { BubbleArena } from "./arena.js?v=server-authority-1";
+import { AVATAR_PROFILES, LEVELS } from "./levels.js?v=server-authority-1";
+import {
+  TICKS_PER_SECOND,
+  applyAuthoritativeAction,
+  createAuthoritativeRun,
+  quantizeAimAngle,
+} from "./authoritative-run.js?v=server-authority-1";
+import { getSoundProfile, triggerHaptic } from "./feedback.js?v=server-authority-1";
+import { createLeaderboardService, createRunSubmission } from "./leaderboard.js?v=server-authority-1";
+import { createRandomUsername, loadStoredUsername, saveUsername, validateUsername } from "./player.js?v=server-authority-1";
+import { FeedbackSound } from "./sound.js?v=server-authority-1";
 
 const LEVEL_NAMES = [
   "Signal Calibration", "Wideband Drift", "Fourth Frequency", "Static Interference", "Falling Horizon",
@@ -30,7 +34,10 @@ const formatScore = (score) => Math.round(score).toLocaleString("en-US");
 const padScore = (score) => Math.round(score).toString().padStart(6, "0");
 const formatTime = (seconds) => `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(Math.ceil(seconds % 60)).padStart(2, "0")}`;
 
-let run = createRun();
+let run = { levelIndex: 0, lives: 3, score: 0, bestCombo: 1, status: "briefing" };
+let authority = null;
+let challenge = null;
+let transcript = [];
 let attemptScore = 0;
 let attemptCleared = 0;
 let attemptRemaining = 0;
@@ -45,6 +52,28 @@ let leaderboardRequestId = 0;
 const reducedMotion = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 const feedbackSound = new FeedbackSound();
 const leaderboard = createLeaderboardService();
+
+function createOfflineSeed() {
+  const values = new Uint32Array(1);
+  globalThis.crypto.getRandomValues(values);
+  return values[0] || 1;
+}
+
+function syncRun() {
+  run = {
+    levelIndex: authority.levelIndex,
+    lives: authority.lives,
+    score: authority.score,
+    bestCombo: authority.bestCombo,
+    status: authority.status === "playing" ? "briefing" : authority.status,
+  };
+}
+
+function announce(message) {
+  const region = $("#game-announcer");
+  region.textContent = "";
+  requestAnimationFrame(() => { region.textContent = message; });
+}
 
 function escapeHtml(value) {
   return String(value).replace(/[&<>'"]/g, (character) => ({
@@ -77,22 +106,37 @@ function rankingRows(entries) {
 function renderRankings() {
   $("#home-ranking").innerHTML = rankingMarkup(RANKINGS.slice(0, 5));
   $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
+  $("#home-ranking-status").textContent = "DEMO · OFFLINE";
+  $("#leaderboard-status").textContent = "DEMO · OFFLINE";
 }
 
 async function loadLeaderboard(period = "daily") {
   const requestId = ++leaderboardRequestId;
-  $$(".tabs [data-period]").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.period === period));
+  $$(".tabs [data-period]").forEach((tab) => {
+    const active = tab.dataset.period === period;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+    tab.tabIndex = active ? 0 : -1;
+  });
   $("#full-ranking").setAttribute("aria-busy", "true");
   try {
-    const entries = await leaderboard.list({ period, limit: 8 });
+    const result = await leaderboard.list({ period, limit: 8 });
     if (requestId !== leaderboardRequestId) return;
-    const rows = rankingRows(entries);
+    const rows = rankingRows(result.entries);
     $("#full-ranking").innerHTML = rows.length
       ? rankingMarkup(rows)
       : '<li class="ranking-empty">NO RUN SIGNALS YET</li>';
     if (period === "daily" && rows.length) $("#home-ranking").innerHTML = rankingMarkup(rows.slice(0, 5));
+    $("#home-ranking-status").textContent = "LIVE · VERIFIED";
+    $("#leaderboard-status").textContent = "LIVE · VERIFIED";
+    announce(`${period === "daily" ? "Daily" : "All-time"} verified leaderboard loaded.`);
   } catch {
-    if (requestId === leaderboardRequestId) $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
+    if (requestId === leaderboardRequestId) {
+      $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
+      $("#home-ranking-status").textContent = "DEMO · OFFLINE";
+      $("#leaderboard-status").textContent = "DEMO · OFFLINE";
+      announce("Live rankings unavailable. Showing demo offline rankings.");
+    }
   } finally {
     if (requestId === leaderboardRequestId) $("#full-ranking").removeAttribute("aria-busy");
   }
@@ -104,8 +148,20 @@ function openLeaderboard(period = "daily") {
 }
 
 function showScreen(name) {
-  $$("[data-screen]").forEach((screen) => screen.classList.toggle("is-active", screen.dataset.screen === name));
+  let activeScreen;
+  $$("[data-screen]").forEach((screen) => {
+    const active = screen.dataset.screen === name;
+    screen.classList.toggle("is-active", active);
+    screen.setAttribute("aria-hidden", String(!active));
+    if (active) activeScreen = screen;
+  });
   window.scrollTo({ top: 0, behavior: "smooth" });
+  requestAnimationFrame(() => {
+    const focusTarget = activeScreen.querySelector("h1, h2, canvas, button, input");
+    if (focusTarget?.matches("h1, h2")) focusTarget.setAttribute("tabindex", "-1");
+    focusTarget?.focus({ preventScroll: true });
+  });
+  announce(`${name.replaceAll("-", " ")} screen.`);
 }
 
 function renderLives() {
@@ -157,6 +213,21 @@ function renderUsernameForm() {
   input.value = username;
   usernameTouched = false;
   updateUsernameForm();
+  loadBestScore(username);
+}
+
+async function loadBestScore(value) {
+  const score = $("#best-score");
+  score.textContent = "—";
+  if (!validateUsername(value).valid) return;
+  try {
+    const best = await leaderboard.best(value);
+    if ($("#operator-username").value === value || username === value) {
+      score.textContent = best === null ? "—" : formatScore(best);
+    }
+  } catch {
+    score.textContent = "—";
+  }
 }
 
 function renderGameHud() {
@@ -247,13 +318,13 @@ function startTimer() {
 
 function startLevel() {
   const level = currentLevel();
-  attemptScore = 0;
-  attemptCleared = 0;
-  timeLeft = level.timeLimit;
+  attemptScore = authority.level.attemptScore;
+  attemptCleared = authority.level.cleared;
+  timeLeft = authority.level.timeRemainingTicks / TICKS_PER_SECOND;
   paused = false;
   $("#pause-overlay").hidden = true;
   showScreen("game");
-  arena.start(level);
+  arena.start(level, authority);
   attemptTotal = arena.countRemaining();
   attemptRemaining = attemptTotal;
   renderGameHud();
@@ -267,20 +338,26 @@ function pauseGame(force) {
   $("#pause-overlay").hidden = !paused;
 }
 
-function failAttempt() {
+function failAttempt({ authoritative = false } = {}) {
   if (paused && !timerId) return;
   paused = true;
   arena.setPaused(true);
   clearTimer();
-  run = loseLife(run);
+  if (!authoritative) {
+    const action = { type: "timeout" };
+    applyAuthoritativeAction(authority, action);
+    transcript.push(action);
+  }
+  syncRun();
   if (run.status === "gameover") {
-    submitEndedRun("gameover", currentLevel().id);
+    submitEndedRun();
     $("#final-score").textContent = formatScore(run.score);
     $("#final-rank").textContent = `#${Math.max(4, 24 - Math.floor(run.score / 3500))}`;
     $("#top-sector").textContent = String(currentLevel().id).padStart(2, "0");
     $("#final-combo").textContent = `×${run.bestCombo}`;
     renderLives();
     showScreen("gameover");
+    announce(`Game over. Final score ${run.score}.`);
   } else {
     renderBriefing();
   }
@@ -291,33 +368,50 @@ function completeAttempt(details) {
   paused = true;
   arena.setPaused(true);
   clearTimer();
-  const timeBonus = Math.ceil(timeLeft) * 50;
   const result = {
-    score: attemptScore + timeBonus,
-    bestCombo: details.bestCombo,
-    cleared: details.cleared,
-    timeBonus,
-    completedLevel: currentLevel().id,
+    score: details.levelScore,
+    bestCombo: details.levelBestCombo,
+    cleared: details.levelCleared,
+    timeBonus: details.timeBonus,
+    completedLevel: details.completedLevel,
   };
-  run = completeLevel(run, result);
+  syncRun();
   $("#result-level").textContent = String(result.completedLevel).padStart(2, "0");
   $("#result-score").textContent = formatScore(result.score);
   $("#result-cleared").textContent = result.cleared;
-  $("#result-time").textContent = `+${formatScore(timeBonus)}`;
-  $("#result-combo").textContent = `×${details.bestCombo}`;
+  $("#result-time").textContent = `+${formatScore(result.timeBonus)}`;
+  $("#result-combo").textContent = `×${result.bestCombo}`;
   const victory = run.status === "victory";
-  if (victory) submitEndedRun("victory", result.completedLevel);
+  if (victory) submitEndedRun();
   $("[data-action='continue'] span").textContent = victory ? "VIEW FINAL RANKING" : "CONTINUE TO SECTOR";
   $("#next-level-label").textContent = victory ? "✓" : String(currentLevel().id).padStart(2, "0");
   showScreen("result");
+  announce(victory
+    ? challenge
+      ? `Victory. Score ${run.score} is pending server verification.`
+      : `Victory. Offline score ${run.score} is not ranked.`
+    : `Sector ${result.completedLevel} complete.`);
 }
 
 const arena = new BubbleArena($("#game-canvas"), {
   onQueue: renderQueue,
+  resolveShot({ angle }) {
+    const action = { type: "shot", angle: quantizeAimAngle(angle) };
+    const event = applyAuthoritativeAction(authority, action);
+    transcript.push(action);
+    syncRun();
+    if (authority.status === "playing" && event.type !== "levelComplete" && event.type !== "danger") {
+      attemptScore = authority.level.attemptScore;
+      attemptCleared = authority.level.cleared;
+    }
+    announce(event.type === "match"
+      ? `${event.cleared} bubbles cleared. Combo ${event.combo}.`
+      : event.type === "miss" ? "No match." : event.type);
+    return { event, state: authority };
+  },
   onMatch({ cleared, score, combo }) {
     attemptCleared += cleared;
-    attemptScore += score;
-    timeLeft += getComboTimeBonus(combo);
+    attemptScore = authority.level?.attemptScore ?? (attemptScore + score);
     renderGameHud();
   },
   onBoardChange({ remaining }) {
@@ -332,24 +426,41 @@ const arena = new BubbleArena($("#game-canvas"), {
   },
   onComplete: completeAttempt,
   onDanger: failAttempt,
+  onPauseRequest: () => pauseGame(),
+  onAim: ({ angle }) => announce(`Aim ${Math.round(Math.abs(angle) * 180 / Math.PI)} degrees.`),
 });
 
-function submitEndedRun(outcome, highestStage) {
-  if (!username) return;
-  const record = createRunRecord({
-    username,
-    score: run.score,
-    highestStage,
-    bestCombo: run.bestCombo,
-    outcome,
-  });
-  leaderboard.submit(record).catch(() => {});
+async function submitEndedRun() {
+  if (!username || !challenge) {
+    announce("Offline run complete. This score is not ranked.");
+    return;
+  }
+  try {
+    const result = await leaderboard.submit(createRunSubmission({
+      username,
+      token: challenge.token,
+      actions: transcript,
+    }));
+    announce(`Run verified. Score ${result.score} submitted to the live leaderboard.`);
+    loadBestScore(username);
+  } catch {
+    announce("Run submission failed. This result remains unranked.");
+  }
 }
 
-function beginRun() {
+async function beginRun() {
   clearTimer();
   arena.setPaused(true);
-  run = createRun();
+  challenge = null;
+  transcript = [];
+  announce("Requesting a verified run challenge.");
+  try {
+    challenge = await leaderboard.start();
+  } catch {
+    announce("Leaderboard unavailable. Starting an offline unranked run.");
+  }
+  authority = createAuthoritativeRun({ seed: challenge?.seed ?? createOfflineSeed() });
+  syncRun();
   renderBriefing();
 }
 
@@ -392,9 +503,20 @@ document.addEventListener("click", (event) => {
   handleAction(control.dataset.action, control);
 });
 
+$(".tabs").addEventListener("keydown", (event) => {
+  if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+  event.preventDefault();
+  const tabs = $$(".tabs [role='tab']");
+  const index = tabs.indexOf(document.activeElement);
+  const direction = event.key === "ArrowRight" ? 1 : -1;
+  const next = tabs[(index + direction + tabs.length) % tabs.length];
+  next.focus();
+  next.click();
+});
+
 document.addEventListener("pointerdown", () => feedbackSound.enable(), { once: true });
 
-$("#identity-form").addEventListener("submit", (event) => {
+$("#identity-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const input = $("#operator-username");
   if (!validateUsername(input.value).valid) {
@@ -406,7 +528,10 @@ $("#identity-form").addEventListener("submit", (event) => {
   username = input.value;
   saveUsername(username);
   renderOperatorBadge();
-  beginRun();
+  const submitButton = $("#identity-form button[type='submit']");
+  submitButton.disabled = true;
+  await beginRun();
+  submitButton.disabled = false;
 });
 
 $("#operator-username").addEventListener("input", () => {

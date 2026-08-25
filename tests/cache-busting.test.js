@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 
-const VERSION = "leaderboard-live-1";
+const VERSION = "server-authority-1";
 
 test("avatar release entrypoints and assets use one cache-busting version", async () => {
   const [html, main, arena, levels] = await Promise.all([

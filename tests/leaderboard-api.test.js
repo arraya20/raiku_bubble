@@ -1,19 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { handleListLeaderboard, handleSubmitRun, validateRunPayload } from "../server/leaderboard-api.js";
+import {
+  handleBestScore,
+  handleListLeaderboard,
+  handleStartRun,
+  handleSubmitRun,
+  validateRunPayload,
+} from "../server/leaderboard-api.js";
 
-const validRun = {
-  runId: "5a6a88fc-0ec8-4e31-8f16-72b452fb1f52",
-  username: "Nova_42",
-  score: 12500,
-  highestStage: 6,
-  bestCombo: 4,
-  outcome: "gameover",
-  completedAt: "2026-08-24T01:00:00.000Z",
-};
+const RUN_ID = "5a6a88fc-0ec8-4e31-8f16-72b452fb1f52";
+const RUN_SECRET = "test-only-run-signing-secret-with-32-bytes";
+const ACTIONS = [
+  { type: "timeout" },
+  { type: "timeout" },
+  { type: "timeout" },
+];
 
-function createDb({ changes = 1, results = [], fail = false } = {}) {
+function createDb({ changes = 1, results = [], first = null, fail = false } = {}) {
   const calls = [];
   return {
     calls,
@@ -33,108 +37,174 @@ function createDb({ changes = 1, results = [], fail = false } = {}) {
           if (fail) throw new Error("private database failure");
           return { success: true, results };
         },
+        async first() {
+          if (fail) throw new Error("private database failure");
+          return first;
+        },
       };
     },
   };
 }
 
-test("validateRunPayload accepts only the public run contract", () => {
-  assert.deepEqual(validateRunPayload(validRun), { valid: true, data: validRun });
-  assert.equal(validateRunPayload({ ...validRun, username: "<script>" }).valid, false);
-  assert.equal(validateRunPayload({ ...validRun, score: 10_000_001 }).valid, false);
-  assert.equal(validateRunPayload({ ...validRun, highestStage: 11 }).valid, false);
-  assert.equal(validateRunPayload({ ...validRun, outcome: "admin" }).valid, false);
+async function issueRun(overrides = {}) {
+  const response = await handleStartRun({
+    request: new Request("https://bubble.example/api/leaderboard/runs/start", { method: "POST" }),
+    env: { RUN_SIGNING_SECRET: RUN_SECRET },
+    now: () => new Date("2026-08-25T00:00:00.000Z"),
+    randomUUID: () => RUN_ID,
+    randomSeed: () => 20260825,
+    ...overrides,
+  });
+  assert.equal(response.status, 201);
+  return (await response.json()).data;
+}
+
+test("handleStartRun issues a signed, expiring deterministic challenge", async () => {
+  const challenge = await issueRun();
+
+  assert.equal(challenge.runId, RUN_ID);
+  assert.equal(challenge.seed, 20260825);
+  assert.equal(challenge.engineVersion, 1);
+  assert.equal(challenge.issuedAt, "2026-08-25T00:00:00.000Z");
+  assert.equal(challenge.expiresAt, "2026-08-25T01:00:00.000Z");
+  assert.match(challenge.token, /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/);
 });
 
-test("handleSubmitRun binds validated values and creates one idempotent run", async () => {
-  const db = createDb();
-  const request = new Request("https://bubble.example/api/leaderboard/runs", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify(validRun),
+test("run start fails closed when the signing secret is unavailable", async () => {
+  const response = await handleStartRun({
+    request: new Request("https://bubble.example/api/leaderboard/runs/start", { method: "POST" }),
+    env: {},
   });
 
-  const response = await handleSubmitRun({ request, env: { DB: db }, now: () => new Date("2026-08-24T02:00:00.000Z") });
-
-  assert.equal(response.status, 201);
-  assert.deepEqual(await response.json(), { data: { runId: validRun.runId, status: "created" } });
-  assert.match(db.calls[0].sql, /ON CONFLICT\s*\(run_id\)\s*DO NOTHING/i);
-  assert.deepEqual(db.calls[0].bindings, [
-    validRun.runId,
-    validRun.username,
-    "nova_42",
-    validRun.score,
-    validRun.highestStage,
-    validRun.bestCombo,
-    validRun.outcome,
-    "2026-08-24T02:00:00.000Z",
-  ]);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    error: { code: "SERVICE_UNAVAILABLE", message: "Verified runs unavailable" },
+  });
 });
 
-test("handleSubmitRun treats an existing runId as a successful duplicate", async () => {
-  const db = createDb({ changes: 0 });
+test("validateRunPayload accepts actions but rejects client-authored score fields", async () => {
+  const challenge = await issueRun();
+  const valid = { username: "Nova_42", token: challenge.token, actions: ACTIONS };
+
+  assert.deepEqual(validateRunPayload(valid), { valid: true, data: valid });
+  assert.equal(validateRunPayload({ ...valid, username: "<script>" }).valid, false);
+  assert.equal(validateRunPayload({ ...valid, score: 9_999_999 }).valid, false);
+  assert.equal(validateRunPayload({ ...valid, actions: [{ type: "timeout", elapsedTicks: 1 }] }).valid, false);
+  assert.equal(validateRunPayload({ ...valid, actions: Array.from({ length: 1001 }, () => ACTIONS[0]) }).valid, false);
+});
+
+test("handleSubmitRun replays actions and persists only server-computed verified results", async () => {
+  const challenge = await issueRun();
+  const db = createDb();
+  const logs = [];
   const response = await handleSubmitRun({
     request: new Request("https://bubble.example/api/leaderboard/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify(validRun),
+      body: JSON.stringify({ username: "Nova_42", token: challenge.token, actions: ACTIONS }),
     }),
-    env: { DB: db },
+    env: { DB: db, RUN_SIGNING_SECRET: RUN_SECRET },
+    now: () => new Date("2026-08-25T00:10:00.000Z"),
+    logger: { info: (event) => logs.push(event), error: (event) => logs.push(event) },
   });
 
-  assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { data: { runId: validRun.runId, status: "duplicate" } });
+  assert.equal(response.status, 201);
+  assert.deepEqual(await response.json(), {
+    data: {
+      runId: RUN_ID,
+      status: "created",
+      verified: true,
+      score: 0,
+      highestStage: 1,
+      bestCombo: 1,
+      outcome: "gameover",
+    },
+  });
+  assert.match(db.calls[0].sql, /verification_status/i);
+  assert.match(db.calls[0].sql, /ON CONFLICT\s*\(run_id\)\s*DO NOTHING/i);
+  assert.equal(db.calls[0].bindings.includes(9_999_999), false);
+  assert.equal(db.calls[0].bindings.includes("verified"), true);
+  assert.equal(logs.length, 1);
+  assert.deepEqual(
+    Object.fromEntries(Object.entries(logs[0]).filter(([key]) => key !== "replayDurationMs")),
+    {
+      event: "leaderboard_replay",
+      status: "created",
+      reasonCode: "VERIFIED",
+      engineVersion: 1,
+      outcome: "gameover",
+    },
+  );
+  assert.equal(Number.isInteger(logs[0].replayDurationMs), true);
+  assert.equal(JSON.stringify(logs[0]).includes("Nova_42"), false);
 });
 
-test("handleSubmitRun rejects oversized or invalid requests before touching D1", async () => {
+test("handleSubmitRun rejects expired or invalid transcripts before touching D1", async () => {
+  const challenge = await issueRun();
   const db = createDb();
-  const oversized = await handleSubmitRun({
-    request: new Request("https://bubble.example/api/leaderboard/runs", {
-      method: "POST",
-      headers: { "content-type": "application/json", "content-length": "3000" },
-      body: JSON.stringify(validRun),
-    }),
-    env: { DB: db },
-  });
-  const invalid = await handleSubmitRun({
+  const expired = await handleSubmitRun({
     request: new Request("https://bubble.example/api/leaderboard/runs", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...validRun, username: "no spaces allowed" }),
+      body: JSON.stringify({ username: "Nova_42", token: challenge.token, actions: ACTIONS }),
     }),
-    env: { DB: db },
+    env: { DB: db, RUN_SIGNING_SECRET: RUN_SECRET },
+    now: () => new Date("2026-08-25T02:00:00.000Z"),
+  });
+  const invalidReplay = await handleSubmitRun({
+    request: new Request("https://bubble.example/api/leaderboard/runs", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: "Nova_42", token: challenge.token, actions: [{ type: "shot", angle: 0 }] }),
+    }),
+    env: { DB: db, RUN_SIGNING_SECRET: RUN_SECRET },
+    now: () => new Date("2026-08-25T00:10:00.000Z"),
   });
 
-  assert.equal(oversized.status, 413);
-  assert.equal(invalid.status, 422);
+  assert.equal(expired.status, 410);
+  assert.equal(invalidReplay.status, 422);
   assert.equal(db.calls.length, 0);
 });
 
-test("handleListLeaderboard validates filters and returns ranked public rows", async () => {
+test("handleListLeaderboard returns verified rows only", async () => {
   const db = createDb({
     results: [
-      { username: "Nova_42", score: 12500, highestStage: 6, bestCombo: 4, outcome: "gameover", completedAt: "2026-08-24T02:00:00.000Z" },
-      { username: "Mira", score: 9000, highestStage: 4, bestCombo: 3, outcome: "gameover", completedAt: "2026-08-24T03:00:00.000Z" },
+      { username: "Nova_42", score: 12500, highestStage: 6, bestCombo: 4, outcome: "gameover", completedAt: "2026-08-25T02:00:00.000Z" },
     ],
   });
   const response = await handleListLeaderboard({
     request: new Request("https://bubble.example/api/leaderboard?period=daily&limit=2"),
     env: { DB: db },
-    now: () => new Date("2026-08-24T12:00:00.000Z"),
+    now: () => new Date("2026-08-25T12:00:00.000Z"),
   });
 
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), {
     data: {
       period: "daily",
+      source: "verified",
       entries: [
-        { rank: 1, username: "Nova_42", score: 12500, highestStage: 6, bestCombo: 4, outcome: "gameover", completedAt: "2026-08-24T02:00:00.000Z" },
-        { rank: 2, username: "Mira", score: 9000, highestStage: 4, bestCombo: 3, outcome: "gameover", completedAt: "2026-08-24T03:00:00.000Z" },
+        { rank: 1, username: "Nova_42", score: 12500, highestStage: 6, bestCombo: 4, outcome: "gameover", completedAt: "2026-08-25T02:00:00.000Z" },
       ],
     },
   });
-  assert.match(db.calls[0].sql, /ROW_NUMBER\(\) OVER \(PARTITION BY username_key/i);
-  assert.deepEqual(db.calls[0].bindings, ["2026-08-24T00:00:00.000Z", 2]);
+  assert.match(db.calls[0].sql, /verification_status = 'verified'/i);
+  assert.deepEqual(db.calls[0].bindings, ["2026-08-25T00:00:00.000Z", 2]);
+});
+
+test("handleBestScore derives a username's all-time best from verified runs", async () => {
+  const db = createDb({ first: { score: 48250 } });
+  const response = await handleBestScore({
+    request: new Request("https://bubble.example/api/leaderboard/best?username=Nova_42"),
+    env: { DB: db },
+  });
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    data: { source: "verified", username: "Nova_42", score: 48250 },
+  });
+  assert.match(db.calls[0].sql, /verification_status = 'verified'/i);
+  assert.deepEqual(db.calls[0].bindings, ["nova_42"]);
 });
 
 test("handlers return stable public errors without leaking database details", async () => {

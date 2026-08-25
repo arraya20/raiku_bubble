@@ -34,7 +34,7 @@
 
 ## Assumptions and Non-Functional Requirements
 
-- Gameplay runs entirely in the browser; the leaderboard stores only the chosen username and run statistics.
+- Gameplay renders in the browser; verified leaderboard results are recomputed by a shared deterministic engine in Pages Functions.
 - Gameplay should target approximately 60 FPS on modern mobile devices.
 - Game coordinates remain consistent across screen sizes; only presentation layout changes.
 - Tap targets should be at least 44 pixels where practical.
@@ -172,13 +172,13 @@ On desktop systems without a vibration motor, match feedback uses a short Web Au
 - Canvas interaction can be less accessible than DOM controls. Gameplay instructions and all surrounding navigation remain semantic HTML.
 - Small differences in screen aspect ratio can affect perceived difficulty. The logical arena keeps a fixed ratio and scales as a unit.
 - The production leaderboard still requires stronger anti-cheat or server-authoritative gameplay before it can safely drive rewards.
-- The live leaderboard submits each completed or game-over run with a unique run ID, username, score, highest stage, best combo, outcome, and submission time. Failed network requests do not block the result screen.
+- The live leaderboard submits a signed run token, username, and bounded action transcript. Score, stage, combo, outcome, and authoritative time are recomputed server-side. Failed network requests do not block the result screen.
 
 ## Live Leaderboard Contract
 
-The frontend uses remote mode by default. It submits an ended run to `POST /api/leaderboard/runs` and fetches capped daily or all-time ranking lists from `GET /api/leaderboard`. A run contains `runId`, `username`, `score`, `highestStage`, `bestCombo`, `outcome`, and `completedAt`.
+The frontend uses remote mode by default. It requests a signed seed from `POST /api/leaderboard/runs/start`, submits an ended action transcript to `POST /api/leaderboard/runs`, and fetches capped daily or all-time verified rankings from `GET /api/leaderboard`.
 
-Cloudflare Pages deploys the static frontend and Pages Functions from GitHub. The Function validates payload size and fields, then persists valid runs through prepared statements in Cloudflare D1. The `leaderboard_runs` table stores the unique run ID, username and normalized key, score, highest stage, best combo, outcome, and server timestamp. Client scores remain advisory until gameplay can be verified server-side; this prevents the UI contract from being mistaken for complete anti-cheat protection.
+Cloudflare Pages deploys the static frontend and Pages Functions from GitHub. The Function validates the token and transcript, replays the shared deterministic engine, then persists the server-computed result through prepared D1 statements. Legacy rows remain unverified and are excluded from live rankings.
 
 ## Decision Log
 

@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="styles.css?v=leaderboard-live-1">
+    <link rel="stylesheet" href="styles.css?v=server-authority-1">
   </head>
   <body>
     <div class="ambient ambient-one"></div>
@@ -53,7 +53,7 @@
           <div class="run-meta">
             <div><small>CURRENT SECTOR</small><strong>01 <span>/ 10</span></strong></div>
             <div><small>RUN STATUS</small><strong class="status-ready"><i></i> READY</strong></div>
-            <div><small>BEST SCORE</small><strong>48,250</strong></div>
+            <div><small>BEST VERIFIED SCORE</small><strong id="best-score">—</strong></div>
           </div>
         </div>
 
@@ -68,7 +68,7 @@
         </div>
 
         <aside class="ranking-card deck-panel">
-          <div class="panel-heading"><span>TOP OPERATORS</span><small>DAILY</small></div>
+          <div class="panel-heading"><span>TOP OPERATORS</span><small id="home-ranking-status">DEMO · OFFLINE</small></div>
           <ol class="ranking-list" id="home-ranking"></ol>
           <button class="panel-link" type="button" data-action="leaderboard">OPEN FULL RANKINGS <span>→</span></button>
         </aside>
@@ -101,9 +101,9 @@
             <div><span>BUBBLES REMAINING</span><strong><b id="cleared-count">0</b></strong></div>
             <div class="progress-track"><i id="objective-bar"></i></div>
           </div>
-          <div class="control-hint">
+          <div class="control-hint" id="game-controls-help">
             <span class="mouse-icon">↗</span>
-            <p><strong>HOLD + AIM</strong><br>Release to launch</p>
+            <p><strong>HOLD + AIM / ARROW KEYS</strong><br>Release or Space to launch · P to pause</p>
           </div>
         </aside>
 
@@ -117,7 +117,7 @@
             <div class="lives-block"><small>SIGNAL</small><div data-lives></div></div>
           </div>
           <div class="canvas-frame">
-            <canvas id="game-canvas" width="720" height="960" role="img" aria-label="Raiku Bubble play field"></canvas>
+            <canvas id="game-canvas" width="720" height="960" tabindex="0" role="application" aria-label="Raiku Bubble play field" aria-describedby="game-controls-help"></canvas>
             <div class="pause-overlay" id="pause-overlay" hidden>
               <span>TRANSMISSION PAUSED</span><small>Return to resume</small>
             </div>
@@ -170,19 +170,21 @@
       <section class="screen screen-leaderboard" data-screen="leaderboard">
         <div class="leaderboard-card deck-panel">
           <div class="leaderboard-header">
-            <div><div class="eyebrow"><span>RANK</span> COMMUNITY SIGNAL</div><h2>Top Operators</h2></div>
+            <div><div class="eyebrow"><span>RANK</span> COMMUNITY SIGNAL</div><h2>Top Operators</h2><p class="ranking-source" id="leaderboard-status">DEMO · OFFLINE</p></div>
             <button class="icon-button" type="button" aria-label="Close leaderboard" data-action="home">×</button>
           </div>
-          <div class="tabs">
-            <button class="is-active" type="button" data-action="leaderboard-period" data-period="daily">DAILY</button>
-            <button type="button" data-action="leaderboard-period" data-period="allTime">ALL TIME</button>
+          <div class="tabs" role="tablist" aria-label="Leaderboard period">
+            <button class="is-active" type="button" role="tab" aria-selected="true" data-action="leaderboard-period" data-period="daily">DAILY</button>
+            <button type="button" role="tab" aria-selected="false" data-action="leaderboard-period" data-period="allTime">ALL TIME</button>
           </div>
           <ol class="full-ranking" id="full-ranking"></ol>
         </div>
       </section>
     </main>
 
+    <div class="sr-only" id="game-announcer" role="status" aria-live="polite" aria-atomic="true"></div>
+
     <footer class="footer-bar"><span>RAIKU SYSTEMS / BUBBLE PROTOCOL</span><span>BUILD 0.1.0</span></footer>
-    <script type="module" src="src/main.js?v=leaderboard-live-1"></script>
+    <script type="module" src="src/main.js?v=server-authority-1"></script>
   </body>
 </html>

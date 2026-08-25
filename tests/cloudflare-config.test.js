@@ -24,3 +24,25 @@ test("D1 migration defines idempotent runs and ranking indexes", async () => {
   assert.match(migration, /idx_leaderboard_runs_daily/);
   assert.match(migration, /idx_leaderboard_runs_username_best/);
 });
+
+test("D1 authority migration preserves legacy rows and adds verified replay metadata", async () => {
+  const migration = await readFile(new URL("../migrations/0002_add_verified_runs.sql", import.meta.url), "utf8");
+
+  assert.match(migration, /verification_status TEXT NOT NULL DEFAULT 'legacy_unverified'/);
+  assert.match(migration, /engine_version INTEGER/);
+  assert.match(migration, /transcript_hash TEXT/);
+  assert.match(migration, /WHERE verification_status = 'verified'/);
+});
+
+test("Cloudflare operations runbook defines rate limits, secrets, and monitoring signals", async () => {
+  const runbook = await readFile(new URL("../docs/cloudflare-operations.md", import.meta.url), "utf8");
+
+  assert.match(runbook, /http\.request\.uri\.path eq "\/api\/leaderboard\/runs\/start"/);
+  assert.match(runbook, /20 requests.*600 seconds/i);
+  assert.match(runbook, /http\.request\.uri\.path eq "\/api\/leaderboard\/runs"/);
+  assert.match(runbook, /10 requests.*600 seconds/i);
+  assert.match(runbook, /RUN_SIGNING_SECRET/);
+  assert.match(runbook, /leaderboard_replay/);
+  assert.match(runbook, /replayDurationMs/);
+  assert.match(runbook, /verification_status = 'verified'/);
+});

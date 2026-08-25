@@ -1,35 +1,23 @@
 import {
   calculateAimPath,
-  calculateShotScore,
   clampAimAngle,
-  findConnectedCluster,
-  findFloatingCells,
   getAimGuideDistance,
   getHexCellCenter,
-  getHexRowLength,
-  getRemainingAvatarIds,
-  isBoardCleared,
-  reconcileQueue,
-  selectLandingCell,
   traceProjectileStep,
-  wouldCreateMatch,
-} from "./game.js?v=leaderboard-live-1";
-import { AVATAR_PROFILES } from "./levels.js?v=leaderboard-live-1";
-import { createFeedback } from "./feedback.js?v=leaderboard-live-1";
+} from "./game.js?v=server-authority-1";
+import { AVATAR_PROFILES } from "./levels.js?v=server-authority-1";
+import { createFeedback } from "./feedback.js?v=server-authority-1";
 import {
   calculateBubbleShine,
   calculateSquareCoverCrop,
   createAvatarImageRegistry,
   isAvatarImageReady,
-} from "./avatar-assets.js?v=leaderboard-live-1";
+} from "./avatar-assets.js?v=server-authority-1";
 
 const WIDTH = 720;
 const HEIGHT = 960;
 const RADIUS = 31;
 const LAUNCHER = { x: WIDTH / 2, y: 875 };
-
-const randomItem = (items) => items[Math.floor(Math.random() * items.length)];
-const cellKey = (row, col) => `${row}:${col}`;
 
 function cellCenter(row, col) {
   return getHexCellCenter(row, col);
@@ -41,6 +29,7 @@ export class BubbleArena {
     this.ctx = canvas.getContext("2d");
     this.callbacks = callbacks;
     this.board = [];
+    this.authoritativeState = null;
     this.projectile = null;
     this.level = null;
     this.currentAvatar = "nova";
@@ -63,20 +52,20 @@ export class BubbleArena {
     this.onPointerDown = this.onPointerDown.bind(this);
     this.onPointerMove = this.onPointerMove.bind(this);
     this.onPointerUp = this.onPointerUp.bind(this);
+    this.onKeyDown = this.onKeyDown.bind(this);
     this.loop = this.loop.bind(this);
     canvas.addEventListener("pointerdown", this.onPointerDown);
     canvas.addEventListener("pointermove", this.onPointerMove);
     canvas.addEventListener("pointerup", this.onPointerUp);
     canvas.addEventListener("pointercancel", this.onPointerUp);
+    canvas.addEventListener("keydown", this.onKeyDown);
     requestAnimationFrame(this.loop);
   }
 
-  start(level) {
+  start(level, authoritativeState) {
     this.level = level;
-    this.board = Array.from(
-      { length: 13 },
-      (_, row) => Array(getHexRowLength(row)).fill(null),
-    );
+    this.authoritativeState = authoritativeState;
+    this.board = authoritativeState.level.board;
     this.projectile = null;
     this.shots = 0;
     this.combo = 0;
@@ -86,31 +75,10 @@ export class BubbleArena {
     this.feedbackEvents = [];
     this.aimAngle = -Math.PI / 2;
 
-    for (let row = 0; row < level.rows; row += 1) {
-      for (let col = 0; col < this.board[row].length; col += 1) {
-        const isGap = row > 2 && Math.random() < 0.13;
-        if (!isGap) {
-          this.board[row][col] = this.makeBubble(this.pickSafeAvatar(row, col));
-        }
-      }
-    }
-
-    if (level.blocker) {
-      const blockerRow = Math.min(3, level.rows - 1);
-      for (const col of [2, 6]) {
-        this.board[blockerRow][col] = {
-          avatar: "blocker",
-          health: level.blocker === "armored" ? 2 : 1,
-        };
-      }
-    }
-
-    this.refreshQueue(true);
+    this.currentAvatar = authoritativeState.level.queue.current;
+    this.nextAvatar = authoritativeState.level.queue.next;
+    this.notifyQueue();
     this.paused = false;
-  }
-
-  makeBubble(avatar) {
-    return { avatar, health: 1 };
   }
 
   setPaused(paused) {
@@ -148,6 +116,26 @@ export class BubbleArena {
     this.fire();
   }
 
+  onKeyDown(event) {
+    if (event.key === "Escape" || event.key.toLowerCase() === "p") {
+      event.preventDefault();
+      this.callbacks.onPauseRequest?.();
+      return;
+    }
+    if (this.paused || this.projectile) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      const direction = event.key === "ArrowLeft" ? -1 : 1;
+      this.aimAngle = clampAimAngle(this.aimAngle + (direction * 0.06));
+      this.callbacks.onAim?.({ angle: this.aimAngle });
+      return;
+    }
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      this.fire();
+    }
+  }
+
   fire() {
     const speed = 760;
     this.projectile = {
@@ -157,11 +145,9 @@ export class BubbleArena {
       vx: Math.cos(this.aimAngle) * speed,
       vy: Math.sin(this.aimAngle) * speed,
     };
-    this.currentAvatar = this.nextAvatar;
-    this.nextAvatar = this.selectAvailableAvatar();
+    this.pendingAimAngle = this.aimAngle;
     this.shots += 1;
     this.bankShot = false;
-    this.notifyQueue();
   }
 
   update(delta) {
@@ -186,66 +172,45 @@ export class BubbleArena {
   }
 
   placeProjectile(collidedCell = null) {
-    const bubble = this.projectile;
-    const best = selectLandingCell({
-      board: this.board,
-      impact: bubble,
-      collidedCell,
-      centerForCell: cellCenter,
-    });
-
-    if (!best) {
-      this.projectile = null;
-      this.callbacks.onDanger?.();
-      return;
-    }
-
-    this.board[best.row][best.col] = this.makeBubble(bubble.avatar);
+    const impact = this.projectile;
     this.projectile = null;
-    const cluster = findConnectedCluster(this.board, best.row, best.col);
-    let dropped = new Set();
+    const resolution = this.callbacks.resolveShot?.({ angle: this.pendingAimAngle, collidedCell });
+    if (!resolution) throw new Error("Authoritative shot resolver unavailable");
+    const { event, state } = resolution;
+    this.authoritativeState = state;
+    this.combo = event.combo ?? 0;
 
-    if (cluster.size >= 3) {
-      const feedbackCenter = this.clusterCenter(cluster);
-      this.removeCells(cluster, true);
-      dropped = findFloatingCells(this.board);
-      this.removeCells(dropped, false);
-      this.combo += 1;
-      this.bestCombo = Math.max(this.bestCombo, this.combo);
-      this.cleared += cluster.size + dropped.size;
-      const score = calculateShotScore({
-        cleared: cluster.size,
-        dropped: dropped.size,
-        combo: this.combo,
-        timeLeft: 0,
-        bankShot: this.bankShot,
-      });
+    if (event.cleared > 0) {
+      this.cleared += event.cleared;
       const feedback = createFeedback({
-        cleared: cluster.size,
-        combo: this.combo,
-        color: AVATAR_PROFILES[bubble.avatar]?.accent ?? "#b4ff19",
+        cleared: event.cleared,
+        combo: event.combo,
+        color: AVATAR_PROFILES[this.currentAvatar]?.accent ?? "#b4ff19",
       });
-      this.feedbackEvents.push({ ...feedback, ...feedbackCenter, life: 1, duration: 1 });
-      this.callbacks.onMatch?.({ cleared: cluster.size + dropped.size, score, combo: this.combo });
+      this.feedbackEvents.push({ ...feedback, x: impact.x, y: impact.y, life: 1, duration: 1 });
+      this.callbacks.onMatch?.({ cleared: event.cleared, score: event.score, combo: event.combo });
       this.callbacks.onFeedback?.(feedback);
-    } else {
-      this.combo = 0;
-      this.hitAdjacentBlockers(best.row, best.col);
-      this.callbacks.onMiss?.({ combo: this.combo });
+    } else if (event.type === "miss") {
+      this.callbacks.onMiss?.({ combo: 0 });
     }
 
-    this.refreshQueue();
-    this.callbacks.onBoardChange?.({ remaining: this.countRemaining() });
-    if (isBoardCleared(this.board)) {
+    if (event.type === "levelComplete") {
       this.paused = true;
-      this.callbacks.onComplete?.({ cleared: this.cleared, bestCombo: this.bestCombo });
+      this.callbacks.onComplete?.(event);
+      return;
+    }
+    if (event.type === "danger") {
+      this.paused = true;
+      this.callbacks.onDanger?.({ authoritative: true });
       return;
     }
 
-    if (this.hasBreachedDanger()) {
-      this.paused = true;
-      this.callbacks.onDanger?.();
-    }
+    this.board = state.level.board;
+    this.currentAvatar = state.level.queue.current;
+    this.nextAvatar = state.level.queue.next;
+    this.bestCombo = state.level.bestCombo;
+    this.notifyQueue();
+    this.callbacks.onBoardChange?.({ remaining: event.remaining });
   }
 
   getObstacles() {
@@ -258,71 +223,8 @@ export class BubbleArena {
     return obstacles;
   }
 
-  hitAdjacentBlockers(row, col) {
-    const neighbors = [[row, col - 1], [row, col + 1], [row - 1, col], [row + 1, col]];
-    for (const [nextRow, nextCol] of neighbors) {
-      const cell = this.board[nextRow]?.[nextCol];
-      if (cell?.avatar !== "blocker") continue;
-      cell.health -= 1;
-      if (cell.health <= 0) this.board[nextRow][nextCol] = null;
-    }
-  }
-
-  removeCells(cells, burst) {
-    for (const key of cells) {
-      const [row, col] = key.split(":").map(Number);
-      const cell = this.board[row]?.[col];
-      if (!cell) continue;
-      const center = cellCenter(row, col);
-      this.spawnParticles(center.x, center.y, cell.avatar, burst ? 9 : 5);
-      this.board[row][col] = null;
-    }
-  }
-
-  clusterCenter(cells) {
-    const positions = [...cells].map((key) => {
-      const [row, col] = key.split(":").map(Number);
-      return cellCenter(row, col);
-    });
-    return positions.reduce((center, position) => ({
-      x: center.x + position.x / positions.length,
-      y: center.y + position.y / positions.length,
-    }), { x: 0, y: 0 });
-  }
-
-  pickSafeAvatar(row, col) {
-    const safeAvatars = this.level.avatarPool.filter((avatar) => !wouldCreateMatch(this.board, row, col, avatar));
-    return randomItem(safeAvatars.length ? safeAvatars : this.level.avatarPool);
-  }
-
-  hasBreachedDanger() {
-    return this.board.some((row, rowIndex) => rowIndex >= 11 && row.some(Boolean));
-  }
-
   countRemaining() {
     return this.board.reduce((total, row) => total + row.filter(Boolean).length, 0);
-  }
-
-  selectAvailableAvatar() {
-    const available = getRemainingAvatarIds(this.board);
-    return available.length ? randomItem(available) : null;
-  }
-
-  refreshQueue(force = false) {
-    const available = getRemainingAvatarIds(this.board);
-    if (force) {
-      this.currentAvatar = this.selectAvailableAvatar();
-      this.nextAvatar = this.selectAvailableAvatar();
-    } else {
-      const queue = reconcileQueue(
-        { current: this.currentAvatar, next: this.nextAvatar },
-        available,
-        randomItem,
-      );
-      this.currentAvatar = queue.current;
-      this.nextAvatar = queue.next;
-    }
-    this.notifyQueue();
   }
 
   spawnParticles(x, y, avatar, count) {
