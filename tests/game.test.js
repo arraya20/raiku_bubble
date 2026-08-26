@@ -22,7 +22,7 @@ import {
 } from "../src/game.js";
 
 test("uses the shared faster projectile speed for gameplay and authoritative replay", () => {
-  assert.equal(PROJECTILE_SPEED, 820);
+  assert.equal(PROJECTILE_SPEED, 850);
 });
 
 test("calculateAimPath continues the guide after one wall bounce", () => {
