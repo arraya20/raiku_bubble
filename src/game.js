@@ -1,3 +1,5 @@
+export const PROJECTILE_SPEED = 820;
+
 const keyFor = (row, col) => `${row}:${col}`;
 
 function valueAt(board, row, col) {

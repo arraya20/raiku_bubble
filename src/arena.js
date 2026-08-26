@@ -3,6 +3,7 @@ import {
   clampAimAngle,
   getAimGuideDistance,
   getHexCellCenter,
+  PROJECTILE_SPEED,
   traceProjectileStep,
 } from "./game.js?v=server-authority-2";
 import { AVATAR_PROFILES } from "./levels.js?v=server-authority-2";
@@ -137,13 +138,12 @@ export class BubbleArena {
   }
 
   fire() {
-    const speed = 760;
     this.projectile = {
       avatar: this.currentAvatar,
       x: LAUNCHER.x,
       y: LAUNCHER.y,
-      vx: Math.cos(this.aimAngle) * speed,
-      vy: Math.sin(this.aimAngle) * speed,
+      vx: Math.cos(this.aimAngle) * PROJECTILE_SPEED,
+      vy: Math.sin(this.aimAngle) * PROJECTILE_SPEED,
     };
     this.pendingAimAngle = this.aimAngle;
     this.shots += 1;

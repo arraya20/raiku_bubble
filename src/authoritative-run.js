@@ -6,6 +6,7 @@ import {
   getHexRowLength,
   getRemainingAvatarIds,
   isBoardCleared,
+  PROJECTILE_SPEED,
   selectLandingCell,
   traceProjectileStep,
   wouldCreateMatch,
@@ -19,7 +20,6 @@ export const SHOT_TICKS = 10;
 const ANGLE_SCALE = 10_000;
 const MIN_AIM_ANGLE = -Math.PI + 0.2;
 const MAX_AIM_ANGLE = -0.2;
-const PROJECTILE_SPEED = 760;
 const FIXED_STEP_SECONDS = 1 / 120;
 const BUBBLE_RADIUS = 31;
 const LAUNCHER = { x: 360, y: 875 };

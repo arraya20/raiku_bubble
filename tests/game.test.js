@@ -14,11 +14,16 @@ import {
   getNeighbors,
   getRemainingAvatarIds,
   isBoardCleared,
+  PROJECTILE_SPEED,
   reconcileQueue,
   selectLandingCell,
   traceProjectileStep,
   wouldCreateMatch,
 } from "../src/game.js";
+
+test("uses the shared faster projectile speed for gameplay and authoritative replay", () => {
+  assert.equal(PROJECTILE_SPEED, 820);
+});
 
 test("calculateAimPath continues the guide after one wall bounce", () => {
   const path = calculateAimPath({
