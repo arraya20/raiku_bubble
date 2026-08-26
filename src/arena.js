@@ -4,15 +4,15 @@ import {
   getAimGuideDistance,
   getHexCellCenter,
   traceProjectileStep,
-} from "./game.js?v=server-authority-1";
-import { AVATAR_PROFILES } from "./levels.js?v=server-authority-1";
-import { createFeedback } from "./feedback.js?v=server-authority-1";
+} from "./game.js?v=server-authority-2";
+import { AVATAR_PROFILES } from "./levels.js?v=server-authority-2";
+import { createFeedback } from "./feedback.js?v=server-authority-2";
 import {
   calculateBubbleShine,
   calculateSquareCoverCrop,
   createAvatarImageRegistry,
   isAvatarImageReady,
-} from "./avatar-assets.js?v=server-authority-1";
+} from "./avatar-assets.js?v=server-authority-2";
 
 const WIDTH = 720;
 const HEIGHT = 960;

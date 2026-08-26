@@ -28,11 +28,11 @@ test("every playable avatar maps to a local member artwork asset", () => {
   assert.deepEqual(
     Object.fromEntries(Object.entries(AVATAR_PROFILES).map(([id, profile]) => [id, profile.imageSrc])),
     {
-      nova: "./assets/avatars/nova.jpg?v=server-authority-1",
-      kai: "./assets/avatars/kai.jpg?v=server-authority-1",
-      mira: "./assets/avatars/mira.jpg?v=server-authority-1",
-      zen: "./assets/avatars/zen.jpg?v=server-authority-1",
-      luma: "./assets/avatars/luma.jpg?v=server-authority-1",
+      nova: "./assets/avatars/nova.jpg?v=server-authority-2",
+      kai: "./assets/avatars/kai.jpg?v=server-authority-2",
+      mira: "./assets/avatars/mira.jpg?v=server-authority-2",
+      zen: "./assets/avatars/zen.jpg?v=server-authority-2",
+      luma: "./assets/avatars/luma.jpg?v=server-authority-2",
     },
   );
 });

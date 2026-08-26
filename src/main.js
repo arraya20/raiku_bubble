@@ -1,15 +1,15 @@
-import { BubbleArena } from "./arena.js?v=server-authority-1";
-import { AVATAR_PROFILES, LEVELS } from "./levels.js?v=server-authority-1";
+import { BubbleArena } from "./arena.js?v=server-authority-2";
+import { AVATAR_PROFILES, LEVELS } from "./levels.js?v=server-authority-2";
 import {
   TICKS_PER_SECOND,
   applyAuthoritativeAction,
   createAuthoritativeRun,
   quantizeAimAngle,
-} from "./authoritative-run.js?v=server-authority-1";
-import { getSoundProfile, triggerHaptic } from "./feedback.js?v=server-authority-1";
-import { createLeaderboardService, createRunSubmission } from "./leaderboard.js?v=server-authority-1";
-import { createRandomUsername, loadStoredUsername, saveUsername, validateUsername } from "./player.js?v=server-authority-1";
-import { FeedbackSound } from "./sound.js?v=server-authority-1";
+} from "./authoritative-run.js?v=server-authority-2";
+import { getSoundProfile, triggerHaptic } from "./feedback.js?v=server-authority-2";
+import { createLeaderboardService, createRunSubmission } from "./leaderboard.js?v=server-authority-2";
+import { createRandomUsername, loadStoredUsername, saveUsername, validateUsername } from "./player.js?v=server-authority-2";
+import { FeedbackSound } from "./sound.js?v=server-authority-2";
 
 const LEVEL_NAMES = [
   "Signal Calibration", "Wideband Drift", "Fourth Frequency", "Static Interference", "Falling Horizon",
