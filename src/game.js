@@ -1,4 +1,4 @@
-export const PROJECTILE_SPEED = 850;
+export const PROJECTILE_SPEED = 900;
 
 const keyFor = (row, col) => `${row}:${col}`;
 
