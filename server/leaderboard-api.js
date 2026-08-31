@@ -2,25 +2,36 @@ import { ENGINE_VERSION, MAX_RUN_ACTIONS, replayRun } from "../src/authoritative
 
 const MAX_BODY_BYTES = 65_536;
 const RUN_TTL_MS = 60 * 60 * 1_000;
+const START_RATE_LIMIT = { limit: 20, windowMs: 600_000 };
+const SUBMIT_RATE_LIMIT = { limit: 10, windowMs: 600_000 };
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const RUN_FIELDS = new Set(["username", "token", "actions"]);
 const TOKEN_FIELDS = new Set(["runId", "seed", "engineVersion", "issuedAt", "expiresAt"]);
+const RATE_LIMIT_STATE = globalThis.__leaderboardRateLimitState ??= new Map();
 
 const JSON_HEADERS = {
   "content-type": "application/json; charset=utf-8",
   "x-content-type-options": "nosniff",
 };
 
-function jsonResponse(body, status = 200, cacheControl = "no-store") {
-  return Response.json(body, {
+function jsonResponse(body, status = 200, cacheControl = "no-store", request = null) {
+  const response = Response.json(body, {
     status,
     headers: { ...JSON_HEADERS, "cache-control": cacheControl },
   });
+  if (request) {
+    try {
+      response.headers.set("access-control-allow-origin", new URL(request.url).origin);
+    } catch {
+      // ignore invalid request URLs
+    }
+  }
+  return response;
 }
 
-function apiError(status, code, message) {
-  return jsonResponse({ error: { code, message } }, status);
+function apiError(status, code, message, request = null) {
+  return jsonResponse({ error: { code, message } }, status, "no-store", request);
 }
 
 function isIntegerBetween(value, minimum, maximum) {
@@ -128,24 +139,48 @@ export function validateRunPayload(payload) {
 async function readJsonBody(request) {
   const contentType = request.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
   if (contentType !== "application/json") {
-    return { error: apiError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json") };
+    return { error: apiError(415, "UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json", request) };
   }
 
   const declaredLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
-    return { error: apiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large") };
+    return { error: apiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large", request) };
   }
 
   const text = await request.text();
   if (new TextEncoder().encode(text).byteLength > MAX_BODY_BYTES) {
-    return { error: apiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large") };
+    return { error: apiError(413, "PAYLOAD_TOO_LARGE", "Request body is too large", request) };
   }
 
   try {
     return { data: JSON.parse(text) };
   } catch {
-    return { error: apiError(400, "INVALID_JSON", "Request body must be valid JSON") };
+    return { error: apiError(400, "INVALID_JSON", "Request body must be valid JSON", request) };
   }
+}
+
+function clientIp(request) {
+  const forwarded = request.headers.get("cf-connecting-ip")
+    ?? request.headers.get("x-real-ip")
+    ?? request.headers.get("x-forwarded-for")
+    ?? "";
+  return forwarded.split(",")[0].trim() || "anonymous";
+}
+
+function enforceRateLimit({ request, key, limit, windowMs, logger = console }) {
+  const ip = clientIp(request);
+  const now = Date.now();
+  const bucketKey = `${key}:${ip}`;
+  const recent = RATE_LIMIT_STATE.get(bucketKey) ?? [];
+  const valid = recent.filter((timestamp) => timestamp > now - windowMs);
+  valid.push(now);
+  if (valid.length > limit) {
+    RATE_LIMIT_STATE.set(bucketKey, valid);
+    logger.warn?.({ event: "rate_limit", key, ip, limit, windowMs, count: valid.length });
+    return false;
+  }
+  RATE_LIMIT_STATE.set(bucketKey, valid);
+  return true;
 }
 
 function requireDatabase(env) {
@@ -165,6 +200,7 @@ function defaultSeed() {
 }
 
 export async function handleStartRun({
+  request,
   env,
   now = () => new Date(),
   randomUUID = () => globalThis.crypto.randomUUID(),
@@ -172,7 +208,10 @@ export async function handleStartRun({
   cryptoImpl = globalThis.crypto,
 }) {
   const secret = requireSigningSecret(env);
-  if (!secret) return apiError(503, "SERVICE_UNAVAILABLE", "Verified runs unavailable");
+  if (!secret) return apiError(503, "SERVICE_UNAVAILABLE", "Verified runs unavailable", request);
+  if (!enforceRateLimit({ request, key: "run-start", limit: START_RATE_LIMIT.limit, windowMs: START_RATE_LIMIT.windowMs })) {
+    return apiError(429, "RATE_LIMITED", "Too many run challenge requests", request);
+  }
   const issuedAt = now();
   const claims = {
     runId: randomUUID(),
@@ -182,10 +221,10 @@ export async function handleStartRun({
     expiresAt: new Date(issuedAt.getTime() + RUN_TTL_MS).toISOString(),
   };
   const token = await issueToken(claims, secret, cryptoImpl);
-  return jsonResponse({ data: { ...claims, token } }, 201);
+  return jsonResponse({ data: { ...claims, token } }, 201, "no-store", request);
 }
 
-function replayError(logger, reasonCode, replayDurationMs = 0) {
+function replayError(logger, reasonCode, replayDurationMs = 0, request = null) {
   logger.info?.({
     event: "leaderboard_replay",
     status: "rejected",
@@ -193,24 +232,27 @@ function replayError(logger, reasonCode, replayDurationMs = 0) {
     engineVersion: ENGINE_VERSION,
     replayDurationMs,
   });
-  return apiError(422, "VERIFICATION_FAILED", "Run verification failed");
+  return apiError(422, "VERIFICATION_FAILED", "Run verification failed", request);
 }
 
 export async function handleSubmitRun({ request, env, now = () => new Date(), logger = console, cryptoImpl = globalThis.crypto }) {
   const db = requireDatabase(env);
   const secret = requireSigningSecret(env);
-  if (!db || !secret) return apiError(503, "SERVICE_UNAVAILABLE", "Leaderboard service unavailable");
+  if (!db || !secret) return apiError(503, "SERVICE_UNAVAILABLE", "Leaderboard service unavailable", request);
+  if (!enforceRateLimit({ request, key: "run-submit", limit: SUBMIT_RATE_LIMIT.limit, windowMs: SUBMIT_RATE_LIMIT.windowMs, logger })) {
+    return apiError(429, "RATE_LIMITED", "Too many run submissions", request);
+  }
 
   const body = await readJsonBody(request);
   if (body.error) return body.error;
   const validation = validateRunPayload(body.data);
-  if (!validation.valid) return apiError(422, "VALIDATION_ERROR", "Invalid run data");
+  if (!validation.valid) return apiError(422, "VALIDATION_ERROR", "Invalid run data", request);
 
   const submission = validation.data;
   const claims = await verifyToken(submission.token, secret, cryptoImpl);
   if (!claims) return replayError(logger, "INVALID_TOKEN");
   if (Date.parse(claims.expiresAt) < now().getTime()) {
-    return apiError(410, "RUN_EXPIRED", "Run challenge expired");
+    return apiError(410, "RUN_EXPIRED", "Run challenge expired", request);
   }
 
   let verified;
@@ -218,7 +260,7 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
   try {
     verified = replayRun({ seed: claims.seed, actions: submission.actions }).result;
   } catch {
-    return replayError(logger, "INVALID_TRANSCRIPT", Math.max(0, Date.now() - replayStartedAt));
+    return replayError(logger, "INVALID_TRANSCRIPT", Math.max(0, Date.now() - replayStartedAt), request);
   }
   const replayDurationMs = Math.max(0, Date.now() - replayStartedAt);
 
@@ -254,10 +296,10 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
         WHERE run_id = ? AND verification_status = 'verified'
       `).bind(claims.runId).first();
       if (existing?.transcriptHash !== transcriptHash) {
-        return apiError(409, "RUN_CONFLICT", "Run challenge already used");
+          return apiError(409, "RUN_CONFLICT", "Run challenge already used", request);
       }
     }
-
+  
     const status = created ? "created" : "duplicate";
     logger.info?.({
       event: "leaderboard_replay",
@@ -277,7 +319,7 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
     }, created ? 201 : 200);
   } catch (error) {
     logger.error("Leaderboard run insert failed", { name: error?.name ?? "Error" });
-    return apiError(500, "INTERNAL_ERROR", "Leaderboard service unavailable");
+    return apiError(500, "INTERNAL_ERROR", "Leaderboard service unavailable", request);
   }
 }
 
@@ -319,9 +361,9 @@ function rankingQuery(period) {
 
 export async function handleListLeaderboard({ request, env, now = () => new Date(), logger = console }) {
   const db = requireDatabase(env);
-  if (!db) return apiError(503, "SERVICE_UNAVAILABLE", "Leaderboard service unavailable");
+  if (!db) return apiError(503, "SERVICE_UNAVAILABLE", "Leaderboard service unavailable", request);
   const query = parseListRequest(request);
-  if (!query.valid) return apiError(400, "INVALID_QUERY", "Invalid leaderboard query");
+  if (!query.valid) return apiError(400, "INVALID_QUERY", "Invalid leaderboard query", request);
 
   const bindings = [];
   if (query.period === "daily") {
@@ -334,18 +376,18 @@ export async function handleListLeaderboard({ request, env, now = () => new Date
   try {
     const result = await db.prepare(rankingQuery(query.period)).bind(...bindings).all();
     const entries = (result?.results ?? []).map((entry, index) => ({ rank: index + 1, ...entry }));
-    return jsonResponse({ data: { period: query.period, source: "verified", entries } }, 200, "public, max-age=30");
+    return jsonResponse({ data: { period: query.period, source: "verified", entries } }, 200, "public, max-age=30", request);
   } catch (error) {
     logger.error("Leaderboard query failed", { name: error?.name ?? "Error" });
-    return apiError(500, "INTERNAL_ERROR", "Leaderboard service unavailable");
+    return apiError(500, "INTERNAL_ERROR", "Leaderboard service unavailable", request);
   }
 }
 
 export async function handleBestScore({ request, env, logger = console }) {
   const db = requireDatabase(env);
-  if (!db) return apiError(503, "SERVICE_UNAVAILABLE", "Leaderboard service unavailable");
+  if (!db) return apiError(503, "SERVICE_UNAVAILABLE", "Leaderboard service unavailable", request);
   const username = new URL(request.url).searchParams.get("username") ?? "";
-  if (!USERNAME_PATTERN.test(username)) return apiError(400, "INVALID_QUERY", "Invalid username query");
+  if (!USERNAME_PATTERN.test(username)) return apiError(400, "INVALID_QUERY", "Invalid username query", request);
 
   try {
     const result = await db.prepare(`
@@ -354,16 +396,22 @@ export async function handleBestScore({ request, env, logger = console }) {
       WHERE username_key = ? AND verification_status = 'verified'
     `).bind(username.toLowerCase()).first();
     const score = Number.isInteger(result?.score) ? result.score : null;
-    return jsonResponse({ data: { source: "verified", username, score } }, 200, "private, max-age=30");
+    return jsonResponse({ data: { source: "verified", username, score } }, 200, "private, max-age=30", request);
   } catch (error) {
     logger.error("Leaderboard best score query failed", { name: error?.name ?? "Error" });
-    return apiError(500, "INTERNAL_ERROR", "Leaderboard service unavailable");
+    return apiError(500, "INTERNAL_ERROR", "Leaderboard service unavailable", request);
   }
 }
 
-export function methodNotAllowed(allowed) {
-  return new Response(JSON.stringify({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed" } }), {
+export function methodNotAllowed(allowed, request = null) {
+  const response = new Response(JSON.stringify({ error: { code: "METHOD_NOT_ALLOWED", message: "Method not allowed" } }), {
     status: 405,
     headers: { ...JSON_HEADERS, allow: allowed, "cache-control": "no-store" },
   });
+  if (request) {
+    try {
+      response.headers.set("access-control-allow-origin", new URL(request.url).origin);
+    } catch {}
+  }
+  return response;
 }

@@ -82,6 +82,32 @@ test("run start fails closed when the signing secret is unavailable", async () =
   });
 });
 
+test("handleStartRun rate limits repeated challenge issuance per source IP", async () => {
+  const ip = "rate-limit-ip-1";
+  const requestFactory = () => new Request("https://bubble.example/api/leaderboard/runs/start", {
+    method: "POST",
+    headers: { "cf-connecting-ip": ip },
+  });
+
+  for (let index = 0; index < 20; index += 1) {
+    const response = await handleStartRun({
+      request: requestFactory(),
+      env: { RUN_SIGNING_SECRET: RUN_SECRET },
+    });
+    assert.equal(response.status, 201);
+  }
+
+  const blocked = await handleStartRun({
+    request: requestFactory(),
+    env: { RUN_SIGNING_SECRET: RUN_SECRET },
+  });
+
+  assert.equal(blocked.status, 429);
+  assert.deepEqual(await blocked.json(), {
+    error: { code: "RATE_LIMITED", message: "Too many run challenge requests" },
+  });
+});
+
 test("validateRunPayload accepts actions but rejects client-authored score fields", async () => {
   const challenge = await issueRun();
   const valid = { username: "Nova_42", token: challenge.token, actions: ACTIONS };
