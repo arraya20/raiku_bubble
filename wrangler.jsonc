@@ -1,0 +1,13 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "raiku-bubble",
+  "compatibility_date": "2026-08-31",
+  "pages_build_output_dir": "dist",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "raiku-bubble-leaderboard",
+      "database_id": "e4d1af6e-e84e-479f-ac6d-8400d8de4b84"
+    }
+  ]
+}

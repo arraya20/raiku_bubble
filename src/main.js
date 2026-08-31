@@ -104,10 +104,10 @@ function rankingRows(entries) {
 }
 
 function renderRankings() {
-  $("#home-ranking").innerHTML = rankingMarkup(RANKINGS.slice(0, 5));
-  $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
-  $("#home-ranking-status").textContent = "DEMO · OFFLINE";
-  $("#leaderboard-status").textContent = "DEMO · OFFLINE";
+  $("#home-ranking").innerHTML = '<li class="ranking-empty">LOADING SIGNALS…</li>';
+  $("#full-ranking").innerHTML = '<li class="ranking-empty">LOADING SIGNALS…</li>';
+  $("#home-ranking-status").textContent = "LIVE · LOADING";
+  $("#leaderboard-status").textContent = "LIVE · LOADING";
 }
 
 async function loadLeaderboard(period = "daily") {
@@ -126,16 +126,19 @@ async function loadLeaderboard(period = "daily") {
     $("#full-ranking").innerHTML = rows.length
       ? rankingMarkup(rows)
       : '<li class="ranking-empty">NO RUN SIGNALS YET</li>';
-    if (period === "daily" && rows.length) $("#home-ranking").innerHTML = rankingMarkup(rows.slice(0, 5));
+    $("#home-ranking").innerHTML = rows.length
+      ? rankingMarkup(rows.slice(0, 5))
+      : '<li class="ranking-empty">NO RUN SIGNALS YET</li>';
     $("#home-ranking-status").textContent = "LIVE · VERIFIED";
     $("#leaderboard-status").textContent = "LIVE · VERIFIED";
     announce(`${period === "daily" ? "Daily" : "All-time"} verified leaderboard loaded.`);
   } catch {
     if (requestId === leaderboardRequestId) {
-      $("#full-ranking").innerHTML = rankingMarkup(RANKINGS);
-      $("#home-ranking-status").textContent = "DEMO · OFFLINE";
-      $("#leaderboard-status").textContent = "DEMO · OFFLINE";
-      announce("Live rankings unavailable. Showing demo offline rankings.");
+      $("#full-ranking").innerHTML = '<li class="ranking-empty">LIVE RANKINGS UNAVAILABLE</li>';
+      $("#home-ranking").innerHTML = '<li class="ranking-empty">LIVE RANKINGS UNAVAILABLE</li>';
+      $("#home-ranking-status").textContent = "OFFLINE · DEMO";
+      $("#leaderboard-status").textContent = "OFFLINE · DEMO";
+      announce("Live rankings unavailable. Showing offline status instead of demo data.");
     }
   } finally {
     if (requestId === leaderboardRequestId) $("#full-ranking").removeAttribute("aria-busy");
@@ -443,6 +446,7 @@ async function submitEndedRun() {
     }));
     announce(`Run verified. Score ${result.score} submitted to the live leaderboard.`);
     loadBestScore(username);
+    void loadLeaderboard("daily");
   } catch {
     announce("Run submission failed. This result remains unranked.");
   }
@@ -549,3 +553,4 @@ renderRankings();
 renderLives();
 renderFeedbackToggle();
 renderUsernameForm();
+void loadLeaderboard("daily");
