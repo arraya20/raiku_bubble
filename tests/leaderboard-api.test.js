@@ -215,7 +215,7 @@ test("handleListLeaderboard returns verified rows only", async () => {
     },
   });
   assert.match(db.calls[0].sql, /verification_status = 'verified'/i);
-  assert.deepEqual(db.calls[0].bindings, ["2026-08-25T00:00:00.000Z", 2]);
+  assert.deepEqual(db.calls[0].bindings, ["2026-08-25T00:00:00.000Z", 50]);
 });
 
 test("handleBestScore derives a username's all-time best from verified runs", async () => {
@@ -246,4 +246,40 @@ test("handlers return stable public errors without leaking database details", as
   assert.deepEqual(body, { error: { code: "INTERNAL_ERROR", message: "Leaderboard service unavailable" } });
   assert.equal(JSON.stringify(body).includes("private database failure"), false);
   assert.equal(messages.length, 1);
+});
+
+test("the longest list is cached and cut to size, and a stored run clears it", async () => {
+  const items = new Map();
+  globalThis.caches = { default: {
+    match: async (key) => items.get(key)?.clone(),
+    put: async (key, response) => { items.set(key, response); },
+    delete: async (key) => items.delete(key),
+  } };
+  try {
+    const db = createDb({ results: ["Nova_1", "Nova_2", "Nova_3"].map((username) => ({ username, score: 0 })) });
+    const env = { DB: db, RUN_SIGNING_SECRET: RUN_SECRET };
+    const now = () => new Date("2026-08-25T00:10:00.000Z");
+    const count = async (query) => {
+      const response = await handleListLeaderboard({ request: new Request(`https://bubble.example/api/leaderboard?${query}`), env, now });
+      return (await response.json()).data.entries.length;
+    };
+    const reads = () => db.calls.filter((call) => /personal_bests/u.test(call.sql)).length;
+    assert.equal(await count("period=daily&limit=2"), 2);
+    assert.equal(await count("period=daily&limit=10"), 3);
+    assert.equal(reads(), 1);
+    await count("period=allTime");
+    assert.equal(items.size, 2);
+
+    const challenge = await issueRun();
+    const response = await handleSubmitRun({
+      request: new Request("https://bubble.example/api/leaderboard/runs", {
+        method: "POST",
+        headers: { "content-type": "application/json", "cf-connecting-ip": "203.0.113.8" },
+        body: JSON.stringify({ username: "Nova_42", token: challenge.token, actions: ACTIONS }),
+      }),
+      env, now, logger: { info() {}, error() {} },
+    });
+    assert.equal(response.status, 201);
+    assert.equal(items.size, 0);
+  } finally { delete globalThis.caches; }
 });

@@ -1,7 +1,9 @@
 import { ENGINE_VERSION, MAX_RUN_ACTIONS, replayRun } from "../src/authoritative-run.js";
+import { forget, remember } from "./board-cache.js";
 
 const MAX_BODY_BYTES = 65_536;
 const RUN_TTL_MS = 60 * 60 * 1_000;
+const MAX_LIST_LIMIT = 50;
 const START_RATE_LIMIT = { limit: 20, windowMs: 600_000 };
 const SUBMIT_RATE_LIMIT = { limit: 10, windowMs: 600_000 };
 const USERNAME_PATTERN = /^[A-Za-z0-9_]{3,16}$/;
@@ -289,6 +291,7 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
     ).run();
 
     const created = Number(result?.meta?.changes ?? 0) > 0;
+    if (created) await forget({ request, names: ["daily", "allTime"].map((period) => boardName(period, now())) });
     if (!created) {
       const existing = await db.prepare(`
         SELECT transcript_hash AS transcriptHash
@@ -323,6 +326,11 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
   }
 }
 
+/** The name of a board in the cache. Daily boards carry their date, so a new day starts empty. */
+function boardName(period, at) {
+  return `${period}${period === "daily" ? `-${at.toISOString().slice(0, 10)}` : ""}`;
+}
+
 function parseListRequest(request) {
   const url = new URL(request.url);
   const period = url.searchParams.get("period") ?? "daily";
@@ -330,7 +338,7 @@ function parseListRequest(request) {
   if (period !== "daily" && period !== "allTime") return { valid: false };
   if (!/^\d+$/u.test(rawLimit)) return { valid: false };
   const limit = Number(rawLimit);
-  if (!isIntegerBetween(limit, 1, 50)) return { valid: false };
+  if (!isIntegerBetween(limit, 1, MAX_LIST_LIMIT)) return { valid: false };
   return { valid: true, period, limit };
 }
 
@@ -371,11 +379,14 @@ export async function handleListLeaderboard({ request, env, now = () => new Date
     start.setUTCHours(0, 0, 0, 0);
     bindings.push(start.toISOString());
   }
-  bindings.push(query.limit);
+  bindings.push(MAX_LIST_LIMIT);
 
   try {
-    const result = await db.prepare(rankingQuery(query.period)).bind(...bindings).all();
-    const entries = (result?.results ?? []).map((entry, index) => ({ rank: index + 1, ...entry }));
+    // The longest list is cached and cut to size, so every limit shares one database read.
+    const rows = await remember({ request, name: boardName(query.period, now()) }, async () => (
+      (await db.prepare(rankingQuery(query.period)).bind(...bindings).all())?.results ?? []
+    ));
+    const entries = rows.slice(0, query.limit).map((entry, index) => ({ rank: index + 1, ...entry }));
     return jsonResponse({ data: { period: query.period, source: "verified", entries } }, 200, "public, max-age=30", request);
   } catch (error) {
     logger.error("Leaderboard query failed", { name: error?.name ?? "Error" });

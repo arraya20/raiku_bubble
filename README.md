@@ -79,3 +79,5 @@ Raiku Bubble is an unofficial community-made project. It is not affiliated with,
 The repository's `LICENSE` applies only to original source code authored by Arraya (`arraya20`). Raiku names, logos, branding, avatar artwork, and related materials remain the property of their respective owners; this repository grants no permission to reuse them. See `LICENSE` before using any repository material.
 
 See `DESIGN.md`, `docs/server-authoritative-leaderboard.md`, and `docs/cloudflare-operations.md` for the gameplay specification, trust model, deployment gates, and decision log.
+
+Leaderboard results are cached at Cloudflare's edge for 30 seconds. A newly stored score clears them, so players see their own score at once; a row removed by hand can stay visible for up to 30 seconds.
