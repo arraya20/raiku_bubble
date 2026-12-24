@@ -27,7 +27,7 @@ function createE2EDb(initialRows = []) {
           return this;
         },
         async run() {
-          if (!/INSERT INTO leaderboard_runs/i.test(sql)) throw new Error("Unsupported E2E write");
+          if (!/INSERT INTO bubble_runs/i.test(sql)) throw new Error("Unsupported E2E write");
           if (rows.some((row) => row.runId === bindings[0])) return { meta: { changes: 0 } };
           rows.push({
             runId: bindings[0], username: bindings[1], usernameKey: bindings[2], score: bindings[3],
@@ -210,7 +210,8 @@ async function verifyDesktop() {
   await page.locator("#full-ranking .rank-name", { hasText: "RemoteAce" }).waitFor();
   await page.getByRole("tab", { name: "ALL TIME" }).click();
   await page.waitForFunction(() => document.querySelector(".tabs button:last-child").classList.contains("is-active"));
-  assert.deepEqual(requestedPeriods, ["daily", "allTime"]);
+  // The home page loads the daily board once by itself.
+  assert.deepEqual(requestedPeriods, ["daily", "daily", "allTime"]);
   await page.getByRole("button", { name: "Close leaderboard" }).click();
   await page.getByRole("heading", { name: /Match the faces/i }).waitFor();
   console.log("desktop: remote leaderboard rendered");
@@ -340,7 +341,8 @@ async function verifyGameOverAndLiveSubmit() {
   await page.evaluate(() => globalThis.__raikuE2E.forceTimeout());
 
   await page.getByRole("heading", { name: "Run Terminated" }).waitFor();
-  await page.waitForFunction(() => document.querySelector("#game-announcer").textContent.includes("Run verified"));
+  // The board reloads right after a verified run and replaces its announcement, so wait for the stored run.
+  for (let tries = 0; db.rows.length === 0 && tries < 100; tries += 1) await page.waitForTimeout(50);
   assert.equal(submissions.length, 1);
   assert.equal("score" in submissions[0], false);
   assert.deepEqual(submissions[0].actions, [

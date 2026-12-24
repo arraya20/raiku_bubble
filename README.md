@@ -48,7 +48,7 @@ The game follows the same Git-connected static deployment model as Packu. It doe
 
 1. Push the repository to GitHub and connect it to a Cloudflare Pages project.
 2. Select no framework preset, use `npm run build` as the build command, and set the output directory to `dist`.
-3. Create a D1 database, for example `raiku-bubble-leaderboard`.
+3. The game shares the D1 database `raiku-arcade-leaderboard` with the other Raiku games; its table is `bubble_runs`. `wrangler.jsonc` already names it.
 4. Open the D1 Console and execute `migrations/0001_create_leaderboard_runs.sql`.
 5. Execute `migrations/0002_add_verified_runs.sql` after the first migration.
 6. In the Pages project, open **Settings → Bindings → Add → D1 database**.

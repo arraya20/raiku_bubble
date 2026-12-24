@@ -6,8 +6,8 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "raiku-bubble-leaderboard",
-      "database_id": "e4d1af6e-e84e-479f-ac6d-8400d8de4b84"
+      "database_name": "raiku-arcade-leaderboard",
+      "database_id": "1053cdca-888e-433d-bb03-e6c85eddef33"
     }
   ]
 }

@@ -21,8 +21,8 @@ test("D1 migration defines idempotent runs and ranking indexes", async () => {
   assert.match(migration, /run_id TEXT NOT NULL UNIQUE/);
   assert.match(migration, /username_key TEXT NOT NULL/);
   assert.match(migration, /CHECK \(score BETWEEN 0 AND 10000000\)/);
-  assert.match(migration, /idx_leaderboard_runs_daily/);
-  assert.match(migration, /idx_leaderboard_runs_username_best/);
+  assert.match(migration, /idx_bubble_runs_daily/);
+  assert.match(migration, /idx_bubble_runs_username_best/);
 });
 
 test("D1 authority migration preserves legacy rows and adds verified replay metadata", async () => {

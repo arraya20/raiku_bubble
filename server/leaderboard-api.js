@@ -268,7 +268,7 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
   const transcriptHash = await hashTranscript(submission.actions, cryptoImpl);
   try {
     const result = await db.prepare(`
-      INSERT INTO leaderboard_runs (
+      INSERT INTO bubble_runs (
         run_id, username, username_key, score, highest_stage, best_combo, outcome, created_at,
         seed, engine_version, transcript_hash, verification_status
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -292,7 +292,7 @@ export async function handleSubmitRun({ request, env, now = () => new Date(), lo
     if (!created) {
       const existing = await db.prepare(`
         SELECT transcript_hash AS transcriptHash
-        FROM leaderboard_runs
+        FROM bubble_runs
         WHERE run_id = ? AND verification_status = 'verified'
       `).bind(claims.runId).first();
       if (existing?.transcriptHash !== transcriptHash) {
@@ -347,7 +347,7 @@ function rankingQuery(period) {
         outcome,
         created_at AS completedAt,
         ROW_NUMBER() OVER (PARTITION BY username_key ORDER BY score DESC, highest_stage DESC, best_combo DESC, created_at ASC) AS player_position
-      FROM leaderboard_runs
+      FROM bubble_runs
       WHERE verification_status = 'verified'
       ${timeFilter}
     )
@@ -392,7 +392,7 @@ export async function handleBestScore({ request, env, logger = console }) {
   try {
     const result = await db.prepare(`
       SELECT MAX(score) AS score
-      FROM leaderboard_runs
+      FROM bubble_runs
       WHERE username_key = ? AND verification_status = 'verified'
     `).bind(username.toLowerCase()).first();
     const score = Number.isInteger(result?.score) ? result.score : null;

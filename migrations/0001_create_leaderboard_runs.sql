@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS leaderboard_runs (
+CREATE TABLE IF NOT EXISTS bubble_runs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL UNIQUE,
   username TEXT NOT NULL CHECK (length(username) BETWEEN 3 AND 16),
@@ -10,11 +10,11 @@ CREATE TABLE IF NOT EXISTS leaderboard_runs (
   created_at TEXT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS idx_leaderboard_runs_score
-  ON leaderboard_runs (score DESC, highest_stage DESC, best_combo DESC, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_bubble_runs_score
+  ON bubble_runs (score DESC, highest_stage DESC, best_combo DESC, created_at ASC);
 
-CREATE INDEX IF NOT EXISTS idx_leaderboard_runs_daily
-  ON leaderboard_runs (created_at, score DESC);
+CREATE INDEX IF NOT EXISTS idx_bubble_runs_daily
+  ON bubble_runs (created_at, score DESC);
 
-CREATE INDEX IF NOT EXISTS idx_leaderboard_runs_username_best
-  ON leaderboard_runs (username_key, score DESC, highest_stage DESC, best_combo DESC, created_at ASC);
+CREATE INDEX IF NOT EXISTS idx_bubble_runs_username_best
+  ON bubble_runs (username_key, score DESC, highest_stage DESC, best_combo DESC, created_at ASC);
