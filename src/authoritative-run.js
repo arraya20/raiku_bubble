@@ -10,8 +10,8 @@ import {
   selectLandingCell,
   traceProjectileStep,
   wouldCreateMatch,
-} from "./game.js?v=server-authority-2";
-import { LEVELS } from "./levels.js?v=server-authority-2";
+} from "./game.js?v=readable-ui-1";
+import { LEVELS } from "./levels.js?v=readable-ui-1";
 
 export const ENGINE_VERSION = 1;
 export const TICKS_PER_SECOND = 10;

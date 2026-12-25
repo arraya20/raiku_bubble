@@ -14,9 +14,9 @@ export const LEVELS = [
 ];
 
 export const AVATAR_PROFILES = {
-  nova: { name: "Nova", initials: "NV", accent: "#b4ff19", imageSrc: "./assets/avatars/nova.jpg?v=server-authority-2" },
-  kai: { name: "Kai", initials: "KI", accent: "#ff2f92", imageSrc: "./assets/avatars/kai.jpg?v=server-authority-2" },
-  mira: { name: "Mira", initials: "MR", accent: "#e5ad2a", imageSrc: "./assets/avatars/mira.jpg?v=server-authority-2" },
-  zen: { name: "Zen", initials: "ZN", accent: "#8e7dff", imageSrc: "./assets/avatars/zen.jpg?v=server-authority-2" },
-  luma: { name: "Luma", initials: "LM", accent: "#69e9ff", imageSrc: "./assets/avatars/luma.jpg?v=server-authority-2" },
+  nova: { name: "Nova", initials: "NV", accent: "#b4ff19", imageSrc: "./assets/avatars/nova.jpg?v=readable-ui-1" },
+  kai: { name: "Kai", initials: "KI", accent: "#ff2f92", imageSrc: "./assets/avatars/kai.jpg?v=readable-ui-1" },
+  mira: { name: "Mira", initials: "MR", accent: "#e5ad2a", imageSrc: "./assets/avatars/mira.jpg?v=readable-ui-1" },
+  zen: { name: "Zen", initials: "ZN", accent: "#8e7dff", imageSrc: "./assets/avatars/zen.jpg?v=readable-ui-1" },
+  luma: { name: "Luma", initials: "LM", accent: "#69e9ff", imageSrc: "./assets/avatars/luma.jpg?v=readable-ui-1" },
 };
